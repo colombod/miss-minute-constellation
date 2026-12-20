@@ -46,10 +46,59 @@ def check_fixture():
         assert driver.index('memset(mono,0,sizeof(mono));', driver.index('// Overwrite every sample')) < driver.index('memcpy(mono,spoken[') < driver.index('g->frame(stop,mono,packet)')
 
 
+def verify_direct():
+    folder = ROOT.parent / 'direct'
+    records = json.loads((folder / 'receipts.json').read_text())
+    replies = records['replies']
+    assert len(replies) == 2
+    assert len({r['mcp'][0]['keyHash'] for r in replies}) == 2
+    assert len({m['sessionHash'] for r in replies for m in r['mcp']}) == 1
+    for i, record in enumerate(replies):
+        utterance = ('Orange', 'Tell Envy orange')[i]
+        assert record['turn'] == {'user': utterance, 'assistant': 'OK, I passed that on to Envy.'}
+        offer, result = record['mcp']
+        assert offer['keyHash'] == result['keyHash']
+        assert offer['method'] == 'minute_speak' and result['method'] == 'minute_status'
+        for call in (offer, result):
+            assert call['agent'] == 'Envy' and call['kind'] == 'question'
+            assert json.loads(call['agentText']) == call['result']
+        assert offer['result'] == {'state': 'queued'}
+        assert result['result'] == {'state': 'answered', 'answer': utterance.split()[-1]}
+        assert record['denied'] == {'Wrath': True, 'Flask': True}
+        samples = record['observations']
+        states = [s['result']['state'] for s in samples]
+        assert list(dict.fromkeys(states)) == ['queued', 'played', 'answered']
+        assert states == sorted(states, key=['queued', 'played', 'answered'].index)
+        assert samples[-1]['result'] == result['result']
+        times = [offer['timestamp_ms']/1000, *(s['at'] for s in samples), result['timestamp_ms']/1000]
+        assert times == sorted(times)
+        events = [d['event'] for d in record['device']]
+        sequence = ['MMA1 HEARD 1 1 1', f'MMA1 START {i+1} 1', f'MMA1 REPLAY {i+1} {i}',
+                    'synthetic ' + utterance + '.', 'MMA1 ENDED 1']
+        assert [x for x in events if x in sequence] == sequence
+        assert sum(x.startswith('synthetic ') for x in events) == 1
+        for kind in ('question', 'input', 'receipt'):
+            clip = record['audio'][kind]
+            with wave.open(str(folder / clip['file'])) as f:
+                assert f.getparams()[:3] == (1, 2, 24000)
+                digest = hashlib.sha256(f.readframes(f.getnframes())).hexdigest()
+            assert digest == clip['pcm_sha256']
+            if kind != 'input':
+                assert any(x.startswith('speaker ') and x.endswith(digest) for x in events)
+    restore = records['restoration']
+    assert restore['trial'] == 9 and restore['preflight_bytes'] == 16 * 1024 * 1024
+    assert restore['restored_app_sha256'] == RELEASE and restore['protected_ranges_match']
+    assert restore['initial_sector_sha256'] == restore['restored_sector_sha256']
+    assert restore['volume'] == restore['silent_authenticated_exchanges'] == 100
+    assert sum(records['budget']['settled_microdollars']) == 55191
+    print('Consistent direct replies, six audio clips, Envy retrievals and ninth restoration.')
+
+
 def verify():
     if not __debug__:
         raise RuntimeError('Assertions must be enabled')
     check_fixture()
+    verify_direct()
     agents = read('agents')
     turns = read('transactions')
     device = read('device')

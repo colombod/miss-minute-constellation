@@ -8,7 +8,7 @@
      auto code=lv_event_get_code(e);
      if(code!=LV_EVENT_PRESSED && code!=LV_EVENT_PRESSING && code!=LV_EVENT_RELEASED && code!=LV_EVENT_PRESS_LOST)return;
      static lv_point_t first;
-@@ -363,251 +364,41 @@
+@@ -363,252 +364,41 @@
      return count;
  }
  void voice(void*){
@@ -256,6 +256,7 @@
 -            Gateway gateway;
 -            gateway.duplex=true;
 -            gatewayState="Contacting server";
+-            if(answering)gateway.questionKey=inbox.item;
 -            const char *problem=gateway.open(false,measure);
 -            if(!problem)gatewayState="Voice connected";
 -            if(!problem&&answering&&(touches.load()!=inbox.window.generation||!autoMic||now()-inbox.window.played>=12000))
@@ -325,10 +326,18 @@
      esp_transport_handle_t tls=nullptr,ws=nullptr;
      wifi_ps_type_t ps=WIFI_PS_MIN_MODEM;
      bool changed=false;
-@@ -138,9 +151,14 @@
+@@ -139,17 +152,22 @@
          snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),
                   "X-Minute-Run: %s\r\nX-Minute-Epoch: %u\r\n",run,connection++);
  #endif
+         // Only the automatic call inherits this event. A reconnect cannot
+         // silently turn the next utterance into a second reply.
+         if(questionKey&&duplex&&adaptive&&!lab&&!probe&&strlen(questionKey)==36&&
+            strspn(questionKey,"0123456789abcdef-")==36){
+             snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),
+                      "X-Minute-Question: %s\r\n",questionKey);
+             questionKey=nullptr;
+         }
 +        static char staged[3456];
 +        if(lab){
 +            if(!stageHost[0]||!stageHeader[0])return "No stage credentials";

@@ -44,7 +44,7 @@ const fresh=(job:Job,ms:number)=>Date.now()-job.at<ms
 // Only current press-to-talk transcripts reach this parser. No model output,
 // previous conversation or agent reply can trigger a dispatch.
 export type LiveTurn = {
-  source:'mic', heardId?:string, current:()=>boolean,
+  source:'mic', heardId?:string, current:()=>boolean, questionKey?:string, receipt?:()=>void,
   response?:ReplyDraft,clear?:()=>void,
   draft:(id:string,message:string,response?:ReplyDraft)=>void
 }

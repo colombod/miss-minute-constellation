@@ -1,12 +1,28 @@
-# Miss Minute
+# Miss Minute Constellation
 
-Miss Minute is a voice badge for the **Waveshare ESP32-S3-Touch-LCD-1.85B**. Ask a question, interrupt an answer, or send a request to a named agent. With Constellation, an authorized agent can also ask you a question through the badge.
+Miss Minute is a voice badge for the [**Waveshare ESP32-S3-Touch-LCD-1.85B · SKU 34554**](https://www.waveshare.com/esp32-s3-touch-lcd-1.85b.htm?sku=34554). Ask a question, interrupt an answer, or send a request to a named agent. With Constellation, an authorized agent can also ask you a question through the badge.
 
-**0.8.0-rc1 · Draft for review.** This branch adds Constellation support. The [published 0.7.13 release](https://github.com/colombod/miss-minute/releases/tag/v0.7.13) has a narrower set of features.
+**Development build** · [System architecture](docs/architecture.md) · [Device and service setup](docs/installation.md) · [Connect agents](constellation/README.md) · [Test results](QUALIFICATION.md)
 
-[Start using the badge](docs/installation.md) · [Architecture](docs/architecture.md) · [Connect agents](constellation/README.md) · [Test results](QUALIFICATION.md)
+Derived from [colombod/miss-minute](https://github.com/colombod/miss-minute). This repository carries the history of [PR #1](https://github.com/colombod/miss-minute/pull/1) through [9f2848d](https://github.com/colombod/miss-minute/commit/9f2848d1d3a7ebde0ac66f26737c6fee8ea6220b), based on [903d3bb](https://github.com/colombod/miss-minute/commit/903d3bb25e015d8c9e49a826cd654f4ce3e00279). The [standalone 0.7.13 release](https://github.com/colombod/miss-minute/releases/tag/v0.7.13) does not include these Constellation features.
 
-![Clock face states](preview/expressions.png)
+<p align="center">
+  <img src="preview/screen.png" width="300" alt="Miss Minute listening, with a Wi-Fi indicator and cream audio bars">
+  <br>
+  <em>Listening · 360 × 360 screen capture from the <a href="preview/render.cpp">firmware renderer</a></em>
+</p>
+
+![Idle, listening, thinking, speaking and offline faces](preview/expressions.png)
+
+## Answer another agent
+
+> **Miss Minute** — Envy asks, “Which color should I use for the test?”<br>
+> **You** — Orange.<br>
+> **Miss Minute** — OK, I passed that on to Envy.
+
+With **Auto mic** enabled, the first answer goes to the agent that asked. Say “Cancel” to leave the question unanswered. With Auto mic off, hold and release the face and say “Tell Envy orange” within two minutes of playback. The acknowledgment means the reply is ready for Envy to collect. A new task like “Ask Envy to review the design” still requires **Confirm send**.
+
+[Listen to both replies and inspect Envy’s receipts](docs/direct-replies.md) · [Follow this exchange from microphone to Observatory](docs/architecture.md) · [Set up a publisher](constellation/README.md#enable-agent-initiated-speech)
 
 ## Try a conversation
 
@@ -43,12 +59,12 @@ The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to
 | --- | --- | --- |
 | Ask another agent for help | Say “Ask Envy to review the setup flow.” Check the name and message, then say “Confirm send.” | The worker routes the request to Envy’s bound session. Ask “Agent status” to check the result. |
 | Hear a notice | Leave the paired badge idle in Wi-Fi Live mode. | The badge plays the notice and keeps the microphone closed. |
-| Answer a question | After playback, hold and release the face. Say “Reply to Flask, tomorrow morning.” Check the readback and say “Confirm reply.” | Flask can retrieve the answer to that question. A reply grants no additional tool permissions. |
+| Answer a question | Say “Tomorrow morning” during the automatic call or “Tell Flask tomorrow morning” after starting manually. | Flask can retrieve the answer to that question. A reply grants no additional tool permissions. |
 
 Incoming speech requires an authorized publisher. **Auto mic** is a separate opt-in for questions and resets at reboot. If the listening bars do not appear, use the face control. [Controls, time limits and recovery](constellation/README.md#wearing-the-badge)
 
 ## Find your way around
 
-- [Build and configure the services](docs/installation.md#reproduce-the-build) and [check usage](docs/costs.md). Live model calls can incur charges.
+- [Build and configure the services](docs/installation.md#configure-services) and [check usage](docs/costs.md). Live model calls can incur charges.
 - [Follow a turn through the system](docs/architecture.md), including the [badge audio hardware](docs/firmware.md) and [counting logic](docs/paced-counting.md).
 - [Install the Instance and enable agents](constellation/README.md). Check [what the review build demonstrated](docs/constellation-results.md) before relying on hands-free replies.

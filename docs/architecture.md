@@ -4,6 +4,75 @@
 
 A conversation can begin at the badge, in Observatory, or with another agent. The gateway owns the badge connection and meters use. The private worker is involved only when a confirmed request needs to reach a named agent.
 
+## What makes Miss Minute a Constellation agent
+
+In Observatory, open **Miss Minute (test)** to start or resume a conversation. The registered identity belongs to a Constellation Instance on the private host. It presents Miss Minute’s Agent Client Protocol (ACP) backend to Observatory. The ESP32 is a second interface to that assistant. Vercel supplies the public voice and profile services. The badge can reach them from ordinary Wi-Fi without a private route home.
+
+```mermaid
+flowchart TB
+  subgraph Device["Wearable · Waveshare 1.85B"]
+    Mic["Microphones and echo control"] --> Badge["Voice task and clock face"]
+    Badge --> Codec["Speaker and playback receipts"]
+  end
+  subgraph Hosted["Vercel"]
+    Voice["Gateway · /api/voice"]
+    Inbox["/api/inbox and /api/events"]
+    Jobs["/api/wrath and /api/tunnel"]
+    Store[("Private Blob · events, jobs, transcripts, budget")]
+    Eve["Separate Eve deployment"]
+    Memory[("Private Eve profile store")]
+    Voice --> Store
+    Inbox --> Store
+    Jobs --> Store
+    Voice --> Inbox
+    Voice --> Jobs
+    Inbox -->|Signed request| Eve
+    Eve --> Memory
+  end
+  subgraph Host["Private Constellation host"]
+    Obs["Observatory"] -->|Inspect and ACP attach| Instance["Miss Minute Instance"]
+    Instance -->|ACP over stdio| Agent["miss-minute-eve backend"]
+    Agent --> Sessions[("Principal-scoped SQLite sessions")]
+    Worker["Private worker"] -->|Bound ACP sessions| Peers["Envy, Wrath, Flask or Winry"]
+  end
+  Badge <-->|Paired WSS| Voice
+  Badge <-->|Idle poll and playback ACK| Inbox
+  Agent <-->|HTTPS and scoped grant| Inbox
+  Jobs <-->|Tailscale push or trusted SSH forwarder| Worker
+  Peers <-->|HTTP MCP · publish and collect| Inbox
+  Voice <-->|Metered audio| Model["OpenAI voice services"]
+```
+
+[Target board · SKU 34554](https://www.waveshare.com/esp32-s3-touch-lcd-1.85b.htm?sku=34554) · [Wiring and codecs](firmware.md) · [Service setup](installation.md#configure-services) · [Instance setup](../constellation/README.md#install-the-observatory-test-agent)
+
+## What happens when you open Observatory
+
+```mermaid
+sequenceDiagram
+    participant O as Observatory
+    participant I as Constellation Instance
+    participant A as Miss Minute backend
+    participant G as Vercel gateway
+    participant E as Eve
+    O->>I: Inspect installation and verify pinned identity
+    O->>I: Attach with ACP scope
+    I->>A: Initialize and create or load session
+    A-->>I: Replay completed turns for this principal
+    O->>I: Remember my clock theme is silver maple
+    I->>A: Prompt in that conversation
+    A->>A: Record pending turn
+    A->>G: Request profile turn with scoped grant
+    G->>G: Check role and reserve budget
+    G->>E: Signed request for paired profile
+    E-->>G: Result and usage
+    G-->>A: Return answer as text
+    A->>A: Persist completed exchange
+    A-->>I: ACP response
+    I-->>O: Show response
+```
+
+[Installation](../constellation/install.py) pins the installation ID and trust file and separates the read-only observer credential from ACP access. The [agent process](../constellation/agent.py) advertises session loading. A profile grant can read and update the paired Eve memory. The isolated test installation uses a separate principal. An ACP restart can leave an uncertain turn. Check the original session and receipt before repeating it.
+
 ## A voice turn on the badge
 
 The [badge](../firmware/main/main.cpp) handles touch, sound and the display. During Wi-Fi Live it sends microphone audio to the [gateway](../backend/) over a paired connection. The gateway streams model audio back. The badge can mute the current reply locally while the gateway checks for speech. If the interruption is confirmed, the gateway replaces the upstream voice session and discards stale output.
@@ -45,10 +114,59 @@ If the worker is down, a request can stay queued while the badge answers ordinar
 
 ## A question from an agent
 
-An authorized publisher uses [HTTP MCP](../backend/lib/events.ts) to submit a notice or question. The badge polls while idle, plays the item and acknowledges completed playback. Interrupting playback leaves the item pending. Quiet hours, Settings, an active call or a lost connection can delay delivery.
+Envy’s configured policy chooses when to call the [HTTP MCP endpoint](../backend/api/events.ts). Installing a pack alone does not subscribe the badge to every agent event. The call carries a signed grant for a specific publisher and workspace. A notice plays without opening a microphone. A question can start a short reply session if **Auto mic** is enabled.
 
-A notice ends there. A question can open a 30-second listening window only when Auto mic is enabled and acknowledgement succeeds promptly. The wearer can also start manually within two minutes of acknowledged playback. The gateway binds the answer to the current question and reads it back. **Confirm reply** makes the answer available to the original publisher using its event key. **Cancel reply** discards the draft.
+```mermaid
+sequenceDiagram
+    participant E as Envy
+    participant G as Vercel gateway
+    participant B as Badge
+    participant U as Wearer
+    E->>G: minute_speak with question and unique event key
+    G-->>E: queued
+    B->>G: Poll while idle
+    G-->>B: Spoken question and event key
+    B-->>U: Envy asks, which color?
+    B->>G: Acknowledge complete playback of this key
+    alt Auto mic enabled and prompt acknowledgment
+        B->>G: Open scoped voice call bound to that question
+        U->>B: Orange
+    else Manual reply within two minutes
+        U->>B: Hold, release, say Tell Envy orange
+    end
+    B->>G: Microphone frames over the paired voice connection
+    G->>G: Verify sender, active question and expiry, then save once
+    G-->>B: OK, I passed that on to Envy
+    E->>G: minute_status with original event key
+    G-->>E: answered, Orange
+```
 
-For Wi-Fi Live answers, the [gateway](../backend/lib/live.mjs) requests a separate, metered reading of the sender, answer and confirmation prompt. It checks the returned transcript against that line before sending audio. It also checks for non-silent audio and waits for playback receipts. An interrupted or incomplete readback cannot authorize a reply. This checks the provider transcript and the device’s playback progress. Only the wearer can judge what was audible in the room.
+**What “passed on” means.** The answer has been stored for the original publisher. It may still be waiting for collection. The publisher must poll using its own grant and event key. The answer is message data. It grants no tool permissions.
 
-The publisher’s existing approval rules still apply. The private worker is outside this path. [Results and known limitations](constellation-results.md) cover both a physical microphone recovery and a single automatic call with synthetic input.
+The [badge](../firmware/main/inbox.inc) checks playback, touch generation and opt-in. The [window](../firmware/main/question.h) requires acknowledgment within eight seconds. After connection setup, the badge checks that playback finished less than twelve seconds ago. An automatic call lasts up to 30 seconds. Auto mic resets on restart. A failed or delayed acknowledgment, intervening touch, or interrupted playback cannot start an automatic call.
+
+The [gateway](../backend/api/voice.ts) accepts the question key only on the scoped live connection. Only the first mic turn inherits it. A reconnect drops the binding. The [event store](../backend/lib/events.ts) enforces one active question, a two-minute answer window, the exact sender and a 220-character limit. A different sender cannot read the answer. A failed write produces no success receipt. “Cancel” leaves the question unanswered. The explicit “Reply to Envy” and “Answer this question” commands still support a readback followed by “Confirm reply” for callers who prefer it.
+
+## State, trust and recovery
+
+| Boundary | What crosses it | What remains private |
+| --- | --- | --- |
+| Badge to gateway | Authenticated audio, playback acknowledgments, scoped event key | Wi-Fi credentials and pairing configuration stay on the device |
+| Observatory to Instance | Pinned identity, observer and ACP grants | Session history stays in the installation, scoped to the principal |
+| Gateway to Eve | Signed profile requests and metered results | The signing key stays on the services. The badge never receives provider credentials |
+| Agent to event endpoint | Allowlisted sender grant, event text and event key | Only the sender can collect the answer |
+| Worker to gateway | Confirmed job ID, claim digest and result | Agent sessions, host identity and SSH keys stay on the private side |
+
+The [shared budget](costs.md) covers gateway calls. A separately synthesized acknowledgment is metered. Loss of spoken feedback does not roll back an already stored answer. Check the event status before repeating work.
+
+## Away from home
+
+| Condition | Expected behavior |
+| --- | --- |
+| Badge has internet, private worker is offline | Ordinary voice and hosted profile requests continue. A queued SSH job can wait for the forwarder. |
+| Badge has no internet | No cloud conversation or live delivery. The gateway retains unplayed events for up to an hour. |
+| Private host is offline | Observatory cannot reach that Instance. Hosted events already accepted can still reach the badge, but an offline sender cannot collect an answer. |
+| Quiet hours, Settings or an active call | Unsolicited delivery waits. Quiet hours do not mute a reply the wearer requested. |
+| Direct push cannot be confirmed | Check the original session. Never replay an uncertain job automatically through another transport. |
+
+The [worker guide](constellation.md) explains tagged Tailscale push. The [SSH alternative](../constellation/README.md#use-an-existing-tailscale-ssh-connection) requires a trusted forwarder online. Verify the peer pin, SSH host key, service URLs, worker identity and account paths for your own installation. The [review evidence](constellation-results.md) identifies which route was actually tested.

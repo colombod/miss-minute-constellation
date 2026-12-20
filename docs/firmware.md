@@ -1,5 +1,7 @@
 # Miss Minute firmware and wiring
 
+Target board · [Waveshare ESP32-S3-Touch-LCD-1.85B, SKU 34554](https://www.waveshare.com/esp32-s3-touch-lcd-1.85b.htm?sku=34554)
+
 [Miss Minute](../README.md) · [How speech interrupts playback](voice-interruption.md)
 
 Use the **1.85B** board support package (BSP) for this badge. The similarly named 1.85, 1.85C, AMOLED and rotary knob boards have different wiring. The [Waveshare overview][board] and the [pinned BSP header][header] identify the connections below.

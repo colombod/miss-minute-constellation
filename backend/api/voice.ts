@@ -18,6 +18,7 @@ import {conversation} from '../lib/conversation.mjs'
 import {duplexCheck} from '../lib/duplex-check.mjs'
 import {liveConversation} from '../lib/live.mjs'
 import {mailbox} from './wrath.ts'
+import {uuid} from '../lib/events.ts'
 import {Echo} from '../lib/echo.mjs'
 
 const silence=Buffer.alloc(960), empty=Buffer.alloc(961)
@@ -40,6 +41,8 @@ server.on('upgrade',(req,socket,head)=>{
   const sparse=batched&&req.headers['x-minute-sparse']==='1'
   const duplex=sparse&&req.headers['x-minute-audio']==='fd1'
   const scoped=duplex&&!check&&req.headers['x-minute-scope']==='1'
+  const question=req.headers['x-minute-question']
+  const questionKey=scoped&&!lab&&uuid(question)?question:''
   const replay=check&&lab&&duplex
   const ping=check&&!replay
   const compact=batched||adaptive&&!check&&req.headers['x-minute-codec']==='ima1'
@@ -133,7 +136,7 @@ server.on('upgrade',(req,socket,head)=>{
           if(ws.readyState!==1){await settle([{model:'gpt-live-1.1',usd:0}]);return}
           if(!duplex)echo=new Echo(adaptive,adaptive)
           const log=(event:string)=>console.info(event)
-          agent=useLive?liveConversation({narrate:scoped&&!lab?narrate:undefined,recover,numerals:new Numerals(),onUsage:row=>charges.push(row),adaptive,duplex,scoped,lab,route:lab?async()=>undefined:route,id,authorization:lab?'':authorization,settle:(key:string)=>{update(id,key,'supersede').catch(()=>log('receipt unavailable'))},box:mailbox(id),send:lab?async()=>({}):send,log}):conversation(sdk,send,log,false,lead)
+          agent=useLive?liveConversation({questionKey,narrate:scoped&&!lab?narrate:undefined,recover,numerals:new Numerals(),onUsage:row=>charges.push(row),adaptive,duplex,scoped,lab,route:lab?async()=>undefined:route,id,authorization:lab?'':authorization,settle:(key:string)=>{update(id,key,'supersede').catch(()=>log('receipt unavailable'))},box:mailbox(id),send:lab?async()=>({}):send,log}):conversation(sdk,send,log,false,lead)
         }
         const responses:Buffer[]=[]
         let terminal=false

@@ -23,6 +23,7 @@ public:
     static constexpr int lead=16;
     bool adaptive=false,duplex=false,probe=false;
     const char *reason=nullptr;
+    const char *questionKey=nullptr;
     static constexpr unsigned capacity=240,batch=3;
     static_assert(capacity<255 && capacity%batch==0);
     struct Slot {unsigned at,delay;uint8_t audio[961],evidence;};
@@ -138,6 +139,14 @@ public:
         snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),
                  "X-Minute-Run: %s\r\nX-Minute-Epoch: %u\r\n",run,connection++);
 #endif
+        // Only the automatic call inherits this event. A reconnect cannot
+        // silently turn the next utterance into a second reply.
+        if(questionKey&&duplex&&adaptive&&!lab&&!probe&&strlen(questionKey)==36&&
+           strspn(questionKey,"0123456789abcdef-")==36){
+            snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),
+                     "X-Minute-Question: %s\r\n",questionKey);
+            questionKey=nullptr;
+        }
         if(esp_transport_ws_set_auth(ws,auth)!=ESP_OK ||
            esp_transport_ws_set_headers(ws,check?"X-Minute-Check: 1\r\n":headers)!=ESP_OK)return "Link error";
         if(esp_transport_connect(ws,net::host(),443,11000)!=0)

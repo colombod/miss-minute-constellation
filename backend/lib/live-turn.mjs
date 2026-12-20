@@ -9,11 +9,12 @@ const personal=/\b(remember|recall|forget|profile|preference|favorite|favourite|
 export class LiveTurns {
   generation=0
   open=true
-  constructor({route,box,consult,review,settle,report,remember,log}) {
-    Object.assign(this,{route,box,consult,review,settle,report,remember,log})
+  constructor({questionKey="",route,box,consult,review,settle,report,remember,log}) {
+    Object.assign(this,{questionKey,route,box,consult,review,settle,report,remember,log})
   }
   cut(disconnected=false){
     this.reviewed=undefined
+    this.questionKey=''
     if(!disconnected&&this.turn?.key)this.settle?.(this.turn.key)
     this.generation++
     this.abort?.abort()
@@ -31,7 +32,8 @@ export class LiveTurns {
       if(this.draft&&!this.draft.heard)this.draft=undefined
       this.turn=undefined
     }
-    const turn=this.turn??={text:'',spoken:'',at,delegation:this.delegation}
+    const turn=this.turn??={text:'',spoken:'',at,delegation:this.delegation,questionKey:this.questionKey}
+    this.questionKey=''
     this.delegation=undefined
     turn.text+=delta
     turn.at=at
@@ -78,7 +80,9 @@ export class LiveTurns {
     const current=()=>audible(this.open,generation,this.generation)
     const text=t.text.trim()
     if(!text)return
-    const mic={source:'mic',current,heardId:this.draft?.heard?this.draft.id:undefined,
+    const mic={source:'mic',current,questionKey:t.questionKey,
+      receipt:()=>{if(current())t.receipt=true},
+      heardId:this.draft?.heard?this.draft.id:undefined,
       response:this.draft?.response,
       clear:()=>{if(current())this.draft=undefined},
       draft:(id,message,response)=>{
@@ -89,7 +93,7 @@ export class LiveTurns {
     let line
     try{
       const follow=Date.now()-this.lastWork<60000&&/^(?:anything back yet|any word back|any updates|did (?:he|they) (?:reply|get back to us|finish)|what did (?:he|they) say)[.?!]*$/i.test(text)
-      line=await this.route(follow?'Agent status':text,this.box,mic)
+      line=await this.route(!t.questionKey&&follow?'Agent status':text,this.box,mic)
       if(!current())return
       if(line){
         this.lastWork=Date.now()

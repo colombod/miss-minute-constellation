@@ -1,6 +1,6 @@
 # Miss Minute in Constellation
 
-**Review build 0.8.0-rc1.** The wearable talks to Vercel over ordinary Wi-Fi. An installed Constellation Instance exposes Miss Minute in Observatory. Both can use the same Eve profile when the owner explicitly pairs them. Private agent work goes through the home worker. The badge can still talk to Eve while that worker is offline.
+**Constellation development build.** The wearable talks to Vercel over ordinary Wi-Fi. An installed Constellation Instance exposes Miss Minute in Observatory. Both can use the same Eve profile when the owner explicitly pairs them. Private agent work goes through the home worker. The badge can still talk to Eve while that worker is offline.
 
 [What was tested](../docs/constellation-results.md) · [Private worker](../docs/constellation.md) · [Build and setup](../docs/installation.md)
 
@@ -10,11 +10,11 @@
 
 Swipe to Settings and select **Wi-Fi Live**. Leave the badge on its clock face. You can use any saved 2.4 GHz network with Internet access. The phone and badge need no tailnet credential. A notice plays when the badge next polls while idle, usually within 45 seconds plus synthesis. It never opens the mic. A busy call, Settings, loss of Wi-Fi or configured quiet hours can delay playback.
 
-For a question such as “Flask asks. When should I check again?”, hold the face until the listening bars appear, release and say “Answer this question, tomorrow morning.” You can also say “Reply to Flask, tomorrow morning.” Only the current acknowledged question can receive an answer. Wait for the complete readback, verify the agent name and answer, then say **Confirm reply**. Say **Cancel reply** to discard it. The agent can collect the answer using the original event key. It is a message to the agent. Its existing tool approval policy still applies.
+For “Envy asks, which color?”, say **Orange** when the listening bars appear. Miss Minute saves the first answer for Envy and says “OK, I passed that on to Envy.” No confirmation is needed. The sender retrieves it using the original event key. This message does not grant tool permissions.
 
-For hands-free questions, tap **Auto mic OFF** on the right half of the speaker row to switch it on. The left side still tests the speaker. Only a fully played question with a prompt successful acknowledgement can start listening. Look for the listening bars. A tap while listening closes the mic. A tap during notification playback interrupts it and leaves the item pending. The automatic call has a 30-second limit. Auto mic resets to off at reboot. A delayed or failed acknowledgement requires manual start. Replies expire two minutes after the server records playback.
+**Auto mic is off by default.** Tap **Auto mic OFF** on the right half of the speaker row to enable it until reboot. The left side tests the speaker. Only a fully played question with prompt acknowledgment can open the automatic 30-second call. Nearby speech could become your answer. Leave Auto mic off in public or noisy places. Tap to stop listening or say “Cancel” instead of answering. Interrupting playback leaves the item pending.
 
-If the readback cuts off or the name or answer sounds wrong, say **Cancel reply**. Dictate again while the question is current. The [gateway checks the readback](../docs/architecture.md) and charges its speech synthesis against the workspace cap. If the question expires, ask the sender to issue a fresh question.
+**Manual reply.** Hold and release the face and say **Tell Envy orange** within two minutes of acknowledged playback. The name must match the sender. If you prefer to check a draft first, say “Reply to Envy, orange.” Wait for the complete readback, then say **Confirm reply** or **Cancel reply**. The [gateway](../docs/architecture.md) meters speech and checks playback. If a delivery receipt is missing, check the original event before retrying.
 
 For new work, say “Ask Envy to review the setup flow.” After the named readback say **Confirm send** or **Cancel**. Check **Agent status**. Only one handoff runs per workspace. New recipients require Wi-Fi Live. The existing one-turn route retains Wrath. Cancellation after pickup cannot stop work. A lost receipt leaves the outcome uncertain. Check the original session before submitting again.
 

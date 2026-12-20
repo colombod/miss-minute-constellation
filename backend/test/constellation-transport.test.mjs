@@ -64,7 +64,7 @@ test('roaming badge receives an MCP event after reconnect and retries until exac
     assert.equal(audio.headers.get('x-minute-event'),'question')
     assert.equal(audio.headers.get('x-minute-item'),key)
     assert.equal((await audio.arrayBuffer()).byteLength,960)
-    assert.match(globalThis.spoken[n],/^Flask asks.*Say Answer this question, then your answer/)
+    assert.equal(globalThis.spoken[n],'Flask asks. When should I check?')
   }
   const ack=(token,k)=>POST(req(token,{'x-minute-ack':k,'x-minute-event':'played'},{}))
   assert.equal((await ack(profile,key)).status,401)

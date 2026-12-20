@@ -581,6 +581,7 @@ void voice(void*){
             Gateway gateway;
             gateway.duplex=true;
             gatewayState="Contacting server";
+            if(answering)gateway.questionKey=inbox.item;
             const char *problem=gateway.open(false,measure);
             if(!problem)gatewayState="Voice connected";
             if(!problem&&answering&&(touches.load()!=inbox.window.generation||!autoMic||now()-inbox.window.played>=12000))

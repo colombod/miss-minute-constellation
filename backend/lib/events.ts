@@ -59,7 +59,7 @@ export function speech(q:State,agents:readonly Agent[],now=Date.now()){
   if(!e)return
   const question=e.kind==='question'
   return {key:e.key,question,text:question?
-    e.agent+' asks. '+e.text+' Say Answer this question, then your answer.':
+    e.agent+' asks. '+e.text:
     'Message from '+e.agent+'. '+e.text}
 }
 export function heard(q:State,key:string,agents:readonly Agent[],now=Date.now()){
@@ -78,7 +78,7 @@ export function answer(q:State,key:string,agent:Agent,text:string,now=Date.now()
 }
 
 export type ReplyDraft={key:string,agent:Agent,text:string}
-type Mic={source:'mic',current:()=>boolean,heardId?:string,
+type Mic={source:'mic',current:()=>boolean,heardId?:string,questionKey?:string,receipt?:()=>void,
   draft:(id:string,message:string,response?:ReplyDraft)=>void,response?:ReplyDraft,clear?:()=>void}
 export async function voiceAnswer(text:string,store:ReturnType<typeof events>,live:Mic,agents=enabled()){
   const offer=/^reply to (\w+)\b[\s,:.-]+(.+)$/is.exec(text)
@@ -88,12 +88,41 @@ export async function voiceAnswer(text:string,store:ReturnType<typeof events>,li
   const confirm=/^confirm reply[.!]?$/i.test(text)
   const discard=/^cancel(?: reply)?[.!]?$/i.test(text)
   if(live.response&&discard){live.clear?.();return 'Reply discarded.'}
-  if(!offer&&!currentQuestion&&!confirm)return
+  const named=/^tell\s+(\w+)\b[\s,:.\-–—]+(.+)$/is.exec(text)
+  const bound=!!live.questionKey
+  if(!bound&&named&&!names.some(name=>name.toLowerCase()===named[1].toLowerCase()))return
+  if(!bound&&!named&&!offer&&!currentQuestion&&!confirm)return
   if(live.source!=='mic'||!live.current())return
   const q=await store.load()
   if(!live.current())return
   const e=active(q)
+  // The badge identifies the acknowledged question on one automatic turn.
+  // Never infer a recipient from the last conversation or a model response.
+  if(bound&&(!e||e.key!==live.questionKey))return 'That question has ended. Nothing sent.'
+  if(!e&&named&&!bound)return // ordinary "Tell Envy ..." still needs a handoff
   if(!e||!agents.includes(e.agent))return 'No active question. Nothing sent.'
+  if(bound&&/^(?:cancel(?: reply)?|stop|never mind|nevermind|skip|(?:don['’]t|do not) (?:send|reply))[.!?]*$/i.test(text)){
+    live.clear?.()
+    return 'OK, nothing sent.'
+  }
+  if(named&&named[1].toLowerCase()!==e.agent.toLowerCase())return 'That agent did not ask this question. Nothing sent.'
+  // Forward a conversational answer as data. Never dispatch an instruction
+  // or interpret a bare reply as a tool approval or a new handoff.
+  const value=(named?.[2]??text).trim()
+  if(named&&/^(?:please\s+)?to\b/i.test(value))return
+  if(bound&&/^(?:please\s+)?(?:ask|message|send|hand off|agent status|confirm send|send it)\b/i.test(text))return
+  if(!offer&&!currentQuestion&&!confirm&&(bound||named)){
+    if(!/[\p{L}\p{N}]/u.test(value)||value.length>220||/^(?:tell|reply to|confirm|cancel|stop|repeat|what did|who asked)\b/i.test(value))
+      return 'Nothing sent. You can say Tell '+e.agent+' and your answer.'
+    if(!live.current()||!answer(q,e.key,e.agent,value))return 'That question has ended. Nothing sent.'
+    live.clear?.()
+    try{await store.save(q)}catch{
+      live.receipt?.()
+      return 'I could not verify delivery. Please check with '+e.agent+'.'
+    }
+    live.receipt?.()
+    return 'OK, I passed that on to '+e.agent+'.'
+  }
   if(offer||currentQuestion){
     live.clear?.()
     const value=(offer?.[2]??currentQuestion?.[1]??'').trim()
