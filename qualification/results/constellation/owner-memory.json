@@ -1,0 +1,50 @@
+{
+  "firmware": "0.8.0-rc2",
+  "input": "synthetic speech",
+  "transport": "USB DAC loopback, host relay to production scoped voice",
+  "microphone": false,
+  "deviceWifi": false,
+  "sampleRate": 24000,
+  "encoding": "mono s16le",
+  "trials": [
+    {
+      "check": "save",
+      "source": {
+        "pcmBytes": 106560,
+        "sha256": "7bef4c600a82bc83816a87434cf97305f7aa420427992aff8e11709bdd51deec"
+      },
+      "speaker": {
+        "pcmBytes": 199680,
+        "sha256": "6c9749fa01b44b3e92bff7abfc69b2e26250a21d95c9c1d9d03f1fa13bdafd19"
+      },
+      "frameCount": 765,
+      "elapsedMs": 15291
+    },
+    {
+      "check": "read",
+      "source": {
+        "pcmBytes": 71040,
+        "sha256": "2231353c7476b590ff2bffcd0bda60184a499cad48bf10949e3dee8ceb2fc7f1"
+      },
+      "speaker": {
+        "pcmBytes": 147840,
+        "sha256": "c3f451ad6de5cf404c4e7dc7635c7d16cef3bff469fab2243ce27ff954b1dfea"
+      },
+      "frameCount": 705,
+      "elapsedMs": 14091
+    },
+    {
+      "check": "gone",
+      "source": {
+        "pcmBytes": 71040,
+        "sha256": "e1d1f3464b37e89c4ad8a047c5c28e556e8c33d82ec7243a156e64ae8791230f"
+      },
+      "speaker": {
+        "pcmBytes": 266880,
+        "sha256": "c4dfe0d181c20d7e0c9b399af7eb048aadf65b3a8f63d01eab671a7545f02c15"
+      },
+      "frameCount": 829,
+      "elapsedMs": 16570
+    }
+  ]
+}

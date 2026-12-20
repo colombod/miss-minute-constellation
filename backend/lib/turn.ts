@@ -1,3 +1,4 @@
+import {memoryIntent} from './memory.mjs'
 import {workspace} from './access.ts'
 import {reply, type Turn} from './realtime.ts'
 export type State={turns:Turn[], updated:number, journal?:Record<string,unknown>, version?:string}
@@ -35,6 +36,7 @@ export function handler(store:Store, publicKey:string, key:string, voice:(pcm:Bu
       const turns=Date.now()-state.updated>86400000?[]:state.turns
       stage="voice"
       const result=await voice(pcm,turns,key)
+      if(memoryIntent(result.turn.user))return new Response(new Uint8Array(result.pcm),{headers:{...headers,'Content-Type':'application/octet-stream'}})
       const next=[...turns,result.turn].slice(-8)
       stage="save"
       await store.save({...state,turns:next,updated:Date.now(),version:state.version})

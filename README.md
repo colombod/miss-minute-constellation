@@ -40,7 +40,7 @@ In the [wearer test](qualification/Acceptance.md), seven was the last number hea
 flowchart LR
   subgraph Cloud[Vercel]
     G[Metered voice gateway]
-    E[Eve profile]
+    E[Eve reasoning]
     Q[Event queue]
     G <-->|Signed request and stream| E
     G <--> Q
@@ -52,13 +52,16 @@ flowchart LR
     W[Private worker] -->|Bound ACP sessions| P[Peers with active relationships]
   end
   I -->|Directory and active relationships via sync| G
-  A -->|Profile request| G
+  A -->|Reasoning request| G
+  A <--> N[(Native owner memory)]
+  G <-->|Signed memory requests| W
+  W <--> N
   G -->|Confirmed jobs via Tailscale| W
   W -->|Claim and return reply over HTTPS| G
   P <-->|Publish and retrieve via HTTP MCP| Q
 ```
 
-The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to a Miss Minute Instance. A shared Eve principal can recall the same preferences. An isolated test principal stays separate. [Which system owns each kind of memory?](docs/responsibilities.md) Ordinary voice works even when the private worker is offline.
+The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to a Miss Minute Instance. The badge and Talk use the same Constellation owner memory. Say “Remember my clock theme is silver maple,” then ask “What is my clock theme?” in Talk. [Which system owns each kind of memory?](docs/responsibilities.md) Ordinary voice works even when the private worker is offline.
 
 | What you want | What to do | What happens next |
 | --- | --- | --- |

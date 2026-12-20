@@ -1,3 +1,4 @@
+import {memoryIntent} from './memory.mjs'
 import {Playback} from './speech.mjs'
 export function conversation({RealtimeAgent,RealtimeSession},send,log,diagnostic=false,lead=0){
 let position=0
@@ -73,6 +74,10 @@ session.on('transport_event',async e=>{
       if(/\b(w?rath|raf|agents?|hand ?off|delegate|cancel|confirm|send|annulla|invia|conferma)\b/i.test(user)){
         try{line=(await send({op:'route',user})).line}
         catch{line='I could not check the handoff. Please ask for agent status.'}
+      }
+      if(!line&&memoryIntent(user)&&!diagnostic){
+        try{line=(await send({op:'memory',user,key:crypto.randomUUID()})).line}
+        catch{line='I could not verify Constellation Memory.'}
       }
       if(e.item_id!==latest||ended)return
       turn={user,stopped}

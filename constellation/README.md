@@ -1,6 +1,6 @@
 # Miss Minute in Constellation
 
-**Constellation development build.** The wearable talks to Vercel over ordinary Wi-Fi. An installed Constellation Instance exposes Miss Minute in Observatory. Both can use the same Eve profile when the owner explicitly pairs them. Private agent work goes through the home worker. The badge can still talk to Eve while that worker is offline.
+**Constellation development build.** The wearable talks to Vercel over ordinary Wi-Fi. An installed Constellation Instance exposes Miss Minute in Observatory. Both use the same native owner memory after the [memory binding](../docs/responsibilities.md#bind-one-badge-to-one-instance). Private agent work goes through the home worker. The badge can still talk to Eve while that worker is offline.
 
 [What was tested](../docs/constellation-results.md) · [Private worker](../docs/constellation.md) · [Build and setup](../docs/installation.md)
 
@@ -35,7 +35,7 @@ umask 077
 .private/tools/bin/python scripts/pair.py observatory-test
 ```
 
-**Shared profile after gateway upgrade** uses a short-lived profile grant. This grants read and write access to the owner's Eve preferences. Keep Observatory access limited to the intended owner. The credential cannot read audio, send handoffs or acknowledge badge messages. It never queues the agent's text for the speaker.
+**Reasoning access** uses a short-lived credential named `profile` for compatibility. It only permits metered text requests. Native memory uses a separate binding. Keep Observatory access limited to the intended owner. The credential cannot read audio, send handoffs or acknowledge badge messages. It never queues the agent's text for the speaker.
 
 ```sh
 .private/tools/bin/python constellation/issue.py profile .private/badge.token .private/observatory-profile.token
@@ -59,7 +59,7 @@ In Observatory, open the test agent and ask it to remember a unique non-sensitiv
 
 If an open conversation reports **needs review** after a connection loss, inspect the uncertain input and its receipt first. Reconcile any action at the destination before resuming the session. Acknowledging an unknown outcome does not prove delivery. The [live results](../docs/constellation-results.md) record an example during a test Instance restart.
 
-A session load replays completed messages from a private local SQLite file. A new Eve invocation receives up to eight complete recent exchanges, bounded to 4,000 UTF-8 bytes including the current question. Each question is limited to 3,000 bytes. Cancelling suppresses the response. A remote call may already have incurred costs or updated memory. A crash during dispatch leaves a pending row that blocks another submission in that session. Inspect the provider outcome before opening new work. History remains in that installation until the owner removes it. Sharing a profile does not copy conversation logs to the badge.
+A session load replays completed messages from a private local SQLite file. A new Eve invocation receives up to eight recent, non-memory reasoning exchanges, bounded to 4,000 UTF-8 bytes including the current question. Each question is limited to 3,000 bytes. Cancelling suppresses the response. A remote call may already have incurred costs or updated memory. A crash during dispatch leaves a pending row that blocks another submission in that session. Inspect the provider outcome before opening new work. History remains in that installation until the owner removes it. Pairing memory leaves ACP conversation logs on the private host.
 
 ## Enable agent-initiated speech
 

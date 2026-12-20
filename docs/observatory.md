@@ -9,7 +9,7 @@ Open the Observatory that owns your Miss Minute registration. On a private tailn
 | `/agents` or “Which agents can you see?” | Miss Minute reads the current Observatory roster, excluding herself and non-agent adapters. Offline agents stay visible. |
 | “Can you see Pride?” | Checks whether the agent is registered. This sends nothing to Pride. |
 | `/permissions` | Shows configured outgoing recipients and incoming senders that match the roster. |
-| “Remember my clock theme is silver maple.” | Starts a metered Eve profile request. An isolated test profile is separate from the badge. |
+| “Remember my clock theme is silver maple.” | Writes an owner-private record in native Memory and verifies it before answering. |
 
 The first three queries use the local [directory](../constellation/directory.py). Miss Minute runs the Observatory inventory command on the private host each time. She keeps these exchanges in the local conversation history and excludes them from later Eve prompts. A failed inventory read produces an unavailable message. A successful empty inventory produces a different message.
 
@@ -21,7 +21,7 @@ The first three queries use the local [directory](../constellation/directory.py)
 | --- | --- |
 | Profiles | Edit identity, communication and working style. The native profile describes the assistant. The ACP adapter passes the first 900 UTF-8 bytes of configured instructions to ordinary Eve chat. The badge has separate voice instructions. |
 | Roles & relationships | Open the **Wearable assistant** assignment and the relationship for the intended peer. Verify the pinned peer ID. Enable the relationship and the direction you want, then save. Leave goal and evidence details off for short messages. |
-| Memory | Inspect native owner records, their source and candidate history. [Eve profiles and native memory](responsibilities.md) currently have independent lifecycles. |
+| Memory | Inspect native owner records, their source and candidate history. [Connect the badge to these records](responsibilities.md#bind-one-badge-to-one-instance). |
 | Configuration | Change the display and quiet hours under **backend → env**, validate, apply and reload. |
 
 The assignment ID is `minute-voice`. It must be active with owner audience. **Allow preparing delegations** permits outgoing requests. **Allow receiving delegations** permits incoming offers. Each relationship must include that assignment. Disable the relationship to stop both. In managed mode neither `MINUTE_RECIPIENTS` nor `MINUTE_AGENTS` sets policy. An inactive entry appears in the roster. A newly registered agent appears immediately in Talk and needs its own pinned relationship for messaging.

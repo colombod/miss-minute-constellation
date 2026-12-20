@@ -8,7 +8,7 @@ The [gateway ledger](../backend/lib/budget.ts) applies a **$10 shared limit** ac
 | --- | ---: |
 | Wi-Fi Live call | $0.60 |
 | Single voice turn | $0.50 |
-| Eve profile request | $1.00 |
+| Eve reasoning request | $1.00 |
 | Profile review | $0.10 |
 | Speech synthesis, including a separate answer readback | $0.05 |
 

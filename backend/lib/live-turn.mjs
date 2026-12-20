@@ -3,7 +3,7 @@ import {command} from './review.mjs'
 import {audible} from './guard.mjs'
 
 const normalize=s=>s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu,'')
-const personal=/\b(remember|recall|forget|profile|preference|favorite|favourite|preferred|saved|my goals?|my name|ricorda\w*|dimentica\w*|preferit\w*|profilo)\b/i
+import {memoryIntent} from './memory.mjs'
 // Only input transcript events append to a request. Neither agent output,
 // saved conversation nor a delegation's metadata may issue an action.
 export class LiveTurns {
@@ -71,7 +71,7 @@ export class LiveTurns {
         t.saved=true
         if(t.review&&normalize(t.spoken).includes(normalize(t.phrase)))this.reviewed=t.review
         if(t.key){this.settle?.(t.key);t.key=undefined}
-        this.remember(t.text.trim(),t.spoken.trim()).catch(()=>this.log('history unavailable'))
+        if(!t.memory)this.remember(t.text.trim(),t.spoken.trim()).catch(()=>this.log('history unavailable'))
       }
     }
   }
@@ -105,15 +105,17 @@ export class LiveTurns {
         t.review=result.review
         t.phrase=result.phrase
         line=result.line
-      }else if(t.delegation||personal.test(text)){
+      }else if(!t.questionKey && (t.delegation||memoryIntent(text))){
+        t.memory=memoryIntent(text)
         this.abort=new AbortController()
         const signal=AbortSignal.any([this.abort.signal,AbortSignal.timeout(24000)])
-        t.key=crypto.randomUUID()
-        line=await this.consult(text,signal,t.key)
-        this.log('eve result')
+        const key=crypto.randomUUID()
+        if(!t.memory)t.key=key
+        line=await this.consult(text,signal,key)
+        this.log(t.memory?'native memory result':'eve result')
       }
     }catch{
-      line='I could not verify the result. Please check the status before trying again.'
+      line=t.memory?'I could not verify Constellation Memory. Please check Observatory.':'I could not verify the result. Please check the status before trying again.'
       this.log('lookup unavailable')
     }
     if(!line||!current())return

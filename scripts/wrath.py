@@ -152,6 +152,15 @@ class Bridge(socketserver.StreamRequestHandler):
             if not trusted(*self.client_address):return
             body=self.rfile.readline(2049)
             if not body.endswith(b'\n') or len(body)>2049:return
+            if body.startswith(b'memory '):
+                home=Path(os.environ['MINUTE_MANAGED_INSTANCE']).resolve()
+                sys.path.insert(0,str(home/'bin'))
+                try:
+                    from minute_memory import bridge
+                finally:
+                    sys.path.pop(0)
+                self.wfile.write(bridge(home,body[7:-1],int(time.time())))
+                return
             job=receive(body)
         except Exception as exc:
             print('Dropped request',type(exc).__name__,flush=True)

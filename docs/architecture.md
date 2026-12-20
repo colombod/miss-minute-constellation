@@ -2,13 +2,13 @@
 
 [Start here](../README.md#how-constellation-fits) · [Operator guide](../constellation/README.md) · [Evidence](constellation-results.md)
 
-A conversation can begin at the badge, in Observatory, or with another agent. The gateway owns the badge connection and meters use. The private worker is involved only when a confirmed request needs to reach a named agent.
+A conversation can begin at the badge, in Observatory, or with another agent. The gateway owns the badge connection and meters use. The private worker handles native memory and confirmed requests to peers through separate authenticated paths.
 
 [Responsibility review, Eve decision and memory reconciliation](responsibilities.md)
 
 ## What makes Miss Minute a Constellation agent
 
-In Observatory, open **Miss Minute (test)** to start or resume a conversation. The registered identity belongs to a Constellation Instance on the private host. It presents Miss Minute’s Agent Client Protocol (ACP) backend to Observatory. The ESP32 is a second interface to that assistant. Vercel supplies the public voice and profile services. The badge can reach them from ordinary Wi-Fi without a private route home.
+In Observatory, open **Miss Minute (test)** to start or resume a conversation. The registered identity belongs to a Constellation Instance on the private host. It presents Miss Minute’s Agent Client Protocol (ACP) backend to Observatory. The ESP32 is a second interface to that assistant. Vercel supplies the hosted voice and reasoning services. The badge can reach them from ordinary Wi-Fi without a private route home.
 
 ```mermaid
 flowchart TB
@@ -22,14 +22,12 @@ flowchart TB
     Jobs["/api/wrath and /api/tunnel"]
     Store[("Private Blob · events, jobs, transcripts, budget")]
     Eve["Separate Eve deployment"]
-    Memory[("Private Eve profile store")]
     Voice --> Store
     Inbox --> Store
     Jobs --> Store
     Voice --> Inbox
     Voice --> Jobs
     Inbox -->|Signed request| Eve
-    Eve --> Memory
   end
   subgraph Host["Private Constellation host"]
     Obs["Observatory"] -->|Inspect and ACP attach| Instance["Miss Minute Instance"]
@@ -37,6 +35,8 @@ flowchart TB
     Instance --> Native[("Profiles, relationships and native memory")]
     Instance --> Sync["Directory publisher"]
     Sync -->|Expiring policy snapshot| Store
+    Agent <--> Native
+    Worker <-->|Paired memory calls| Native
     Agent --> Sessions[("Principal-scoped SQLite sessions")]
     Worker["Private worker"] -->|Bound ACP sessions| Peers["Authorized peer Instances"]
   end
@@ -86,12 +86,12 @@ sequenceDiagram
     O->>I: Attach with ACP scope
     I->>A: Initialize and create or load session
     A-->>I: Replay completed turns for this principal
-    O->>I: Remember my clock theme is silver maple
+    O->>I: What time is twenty minutes after ten?
     I->>A: Prompt in that conversation
     A->>A: Record pending turn
-    A->>G: Request profile turn with scoped grant
+    A->>G: Request reasoning turn with scoped grant
     G->>G: Check role and reserve budget
-    G->>E: Signed request for paired profile
+    G->>E: Signed request for text reasoning
     E-->>G: Result and usage
     G-->>A: Return answer as text
     A->>A: Persist completed exchange
@@ -99,7 +99,7 @@ sequenceDiagram
     I-->>O: Show response
 ```
 
-[Installation](../constellation/install.py) pins the installation ID and trust file and separates the read-only observer credential from ACP access. The [agent process](../constellation/agent.py) advertises session loading. A profile grant can read and update the paired Eve memory. The isolated test installation uses a separate principal. An ACP restart can leave an uncertain turn. Check the original session and receipt before repeating it.
+[Installation](../constellation/install.py) pins the installation ID and trust file and separates the read-only observer credential from ACP access. The [agent process](../constellation/agent.py) advertises session loading. The legacy profile grant authorizes reasoning only. The isolated test installation uses a separate principal. An ACP restart can leave an uncertain turn. Check the original session and receipt before repeating it.
 
 ## A voice turn on the badge
 
@@ -109,9 +109,9 @@ The gateway tracks [playback receipts](../backend/lib/count-progress.mjs) to dec
 
 ## Profiles, memory and conversations
 
-Observatory is the operator interface. It attaches to a Miss Minute **Instance** using the Agent Client Protocol (ACP). The [Python agent](../constellation/agent.py) uses a scoped grant to reach the gateway. The gateway signs requests to [Eve](../eve/README.md), which maintains profile memory for the paired identity.
+The [memory handler](../constellation/minute_memory.py) reads and writes native owner records. Observatory Talk calls it locally. The badge sends a current utterance to the authenticated gateway, which forwards the signed request over the pinned Tailscale connection. Confirmed saves require a fresh readback. A scoped voice session uses a separately verified spoken response. Eve has no profile tools.
 
-That cross-device recall works only with the same signed Eve principal. A test Instance with its own principal can see the same roster yet have a different Eve profile. Native Constellation Memory is a separate store. See [the reconciliation design](responsibilities.md#reconcile-existing-memories). Each ACP conversation retains its own session ID. Clearing a voice transcript leaves profile memory and agent jobs intact.
+[Pairing, conflict handling, archive semantics and physical verification](responsibilities.md)
 
 ## A request from the wearer
 
@@ -189,7 +189,7 @@ The [gateway](../backend/api/voice.ts) accepts the question key only on the scop
 | --- | --- | --- |
 | Badge to gateway | Authenticated audio, playback acknowledgments, scoped event key | Wi-Fi credentials and pairing configuration stay on the device |
 | Observatory to Instance | Pinned identity, observer and ACP grants | Session history stays in the installation, scoped to the principal |
-| Gateway to Eve | Signed profile requests and metered results | The signing key stays on the services. The badge never receives provider credentials |
+| Gateway to Eve | Signed reasoning requests and metered results | The signing key stays on the services. The badge never receives provider credentials |
 | Agent to event endpoint | Allowlisted sender grant, event text and event key | Only the sender can collect the answer |
 | Worker to gateway | Confirmed job ID, claim digest and result | Agent sessions, host identity and SSH keys stay on the private side |
 
@@ -201,7 +201,7 @@ The badge needs an internet connection to Vercel. Only the private delivery rout
 
 | Condition | Expected behavior |
 | --- | --- |
-| Badge has internet, private worker is offline | Ordinary voice and hosted profile requests continue. A queued SSH job can wait for the forwarder. |
+| Badge has internet, private worker is offline | Ordinary voice and reasoning continue. Voice memory reports an unavailable result. A queued SSH job can wait for the forwarder. |
 | Badge has no internet | No cloud conversation or live delivery. The gateway retains unplayed events for up to an hour. |
 | Private host is offline | Observatory cannot reach that Instance. Hosted events already accepted can still reach the badge, but an offline sender cannot collect an answer. |
 | Quiet hours, Settings or an active call | Unsolicited delivery waits. Quiet hours do not mute a reply the wearer requested. |

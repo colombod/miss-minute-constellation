@@ -8,6 +8,7 @@ import OpenAI from 'openai'
 import {LiveWS} from 'openai/resources/live/ws'
 import {Playback,SpeakerLimit} from './speech.mjs'
 import {LiveTurns} from './live-turn.mjs'
+import {memoryIntent} from './memory.mjs'
 import {consult} from './eve.mjs'
 
 // Ignore spoken sentence punctuation, but retain word boundaries, decimal
@@ -167,6 +168,11 @@ export function liveConversation({questionKey='',narrate=/** @type {((line:strin
     settle:lab?()=>{}:settle,
     consult:async(text,signal,key)=>{
       if(lab)return undefined
+      if(memoryIntent(text)){
+        const res=await send({op:'memory',user:text,key})
+        if(!res?.line)throw Error('Missing memory response')
+        return res.line
+      }
       if(!authorization)return consult(id,text,signal)
       const res=await fetch('https://miss-minute-agent.vercel.app/api/inbox',{
         method:'POST',headers:{authorization,'content-type':'application/json'},
@@ -178,7 +184,7 @@ export function liveConversation({questionKey='',narrate=/** @type {((line:strin
       render.reset()
       const t=turns.turn
       const draft=t?.replyDraft
-      if(scoped&&scope&&narrate&&(t?.receipt||(draft&&draft===turns.draft))){
+      if(scoped&&scope&&narrate&&(t?.memory||t?.receipt||(draft&&draft===turns.draft))){
         // A live paraphrase can omit the sender or answer. Buffer one
         // separately metered reading and verify it before offering any PCM.
         const owner=scope.current,source=active
@@ -326,8 +332,8 @@ export function liveConversation({questionKey='',narrate=/** @type {((line:strin
           trace?.('mic',event.delta)
           const before=turns.turn
           turns.input(event.delta)
-          if(scope&&narrate&&box?.events&&turns.turn&&!turns.turn.sealed&&
-             (turns.turn.questionKey||/^(?:answer this question|reply to|tell (?:envy|flask|wrath|winry))\b/i.test(turns.turn.text.trim()))){
+          if(scope&&narrate&&turns.turn&&!turns.turn.sealed&&
+             (memoryIntent(turns.turn.text)||turns.turn.questionKey||/^(?:answer this question|reply to|tell (?:envy|flask|wrath|winry))\b/i.test(turns.turn.text.trim()))){
             turns.turn.awaitReadback=true
             flushOutput()
           }

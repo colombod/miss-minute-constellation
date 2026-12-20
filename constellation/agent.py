@@ -13,6 +13,7 @@ import time
 import uuid
 
 import directory
+import minute_memory
 
 
 class Gateway:
@@ -152,7 +153,7 @@ class Agent:
                     guidance = 'Assistant style and scope: ' + instructions.encode()[:900].decode(errors='ignore') + '\n'
             message = question
             for q, a in reversed(self.history(sid, include_local=False)[-8:]):
-                if q.startswith('[Configured agent instance context]'):
+                if q.startswith('[Configured agent instance context]') or minute_memory.parse(q):
                     continue
                 candidate = f'Previous user: {q}\nPrevious Miss Minute: {a}\n' + (
                     'Current request: ' + question if message == question else message)
@@ -160,12 +161,18 @@ class Agent:
                     break
                 message = candidate
             cancel = self.pending[sid] = threading.Event()
-            local = directory.inquiry(question)
+            local = 'directory' if directory.inquiry(question) else (
+                'memory' if minute_memory.parse(question) else None)
             self.pool.submit(self.perform, ident, sid, key, question if local else guidance + message, cancel, local)
 
     def perform(self, ident, sid, key, message, cancel, local):
         try:
-            answer = directory.answer(self.home, message) if local else self.gateway.ask(key, message)
+            if local == 'memory':
+                answer = minute_memory.answer(self.home, message, 'Observatory Talk')
+            elif local:
+                answer = directory.answer(self.home, message)
+            else:
+                answer = self.gateway.ask(key, message)
         except Exception:
             answer = None
         with self.lock:

@@ -20,6 +20,7 @@ import (
 )
 
 type envelope struct {
+	Kind    string `json:"kind"`
 	ID      string `json:"id"`
 	Message string `json:"message"`
 	At      int64  `json:"at"`
@@ -105,6 +106,35 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 	deadline, _ := ctx.Deadline()
 	conn.SetDeadline(deadline)
+	var task envelope
+	if json.Unmarshal(body, &task) != nil {
+		w.WriteHeader(400)
+		return
+	}
+	if task.Kind == "memory" {
+		sig := r.Header.Get("X-Minute-Memory")
+		if _, err := hex.DecodeString(sig); len(sig) != 64 || err != nil {
+			w.WriteHeader(401)
+			return
+		}
+		frame := append([]byte("memory "+sig+" "), body...)
+		if len(frame) > 2048 {
+			w.WriteHeader(400)
+			return
+		}
+		if _, err = conn.Write(append(frame, '\n')); err != nil {
+			w.WriteHeader(502)
+			return
+		}
+		reply, readErr := io.ReadAll(io.LimitReader(conn, 2049))
+		if readErr != nil || len(reply) > 2048 || !json.Valid(reply) {
+			w.WriteHeader(502)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(reply)
+		return
+	}
 	if _, err = conn.Write(append(body, '\n')); err != nil {
 		w.WriteHeader(502)
 		return
