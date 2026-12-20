@@ -10,6 +10,8 @@ Choose **Wi-Fi Live** in Settings. Hold the clock face until the cream bars appe
 
 The paired badge works away from home with internet access. Ordinary voice requires the gateway and its configured services. A named handoff also needs the private worker. A trusted host must stay online if you select SSH forwarding.
 
+To restart, finish the call, wait for writes to finish, then switch the badge off and on with PWR. See the [board controls and power notes](https://github.com/colombod/miss-minute/blob/459dc51301099f1f4849157ea00111f277db85f8/docs/power.md). Auto mic resets on restart. Check **Agent status** before repeating a pending task.
+
 ## Configure services
 
 1. **Gateway.** Build [backend](../backend/) with Node 26 and the Go version in its module file. Retain the paired verifier and private Blob binding. Keep provider credentials and metering on the service. Check [usage](costs.md) before live calls.
@@ -47,3 +49,22 @@ PYTHONPATH=scripts:qualification/replay .private/tools/bin/python -B -m unittest
 The build script resolves two local driver paths from the lock template. The normal image includes response scoping.
 
 Build output is local. For the evidence checks, see [qualification](../QUALIFICATION.md).
+
+## Install and recover the badge app
+
+This repository publishes development source. Keep a working release image and its matching installation receipt before installing a development build. The [installer](../scripts/install.py) checks the board, partition layout, app digest and existing app region. It writes only the app region when explicitly given `--apply`.
+
+1. Close serial monitors and relay tools. Identify the 16 MiB 1.85B by USB port and chip MAC. Store those exact strings under `port` and `mac` in the private JSON file `.private/device.json`. Check the [USB binding](../scripts/backup.py) before use.
+2. Before first installation, run `.private/tools/bin/python scripts/backup.py`. It reads the chip twice and matches both copies against the device. Keep the printed directory private. For an existing installation use the original verified backup plus the exact installed image and most recent matching receipt.
+3. Set `BACKUP` to a private working copy of the backup directory. For an upgrade, place the receipt in that directory, set `RECEIPT` to its filename and `PREVIOUS` to the installed image path. Run this offline check from the source root, omitting the last two options for a first install.
+
+```sh
+APP=firmware/build/miss-minute-agent.bin
+SHA256=$(shasum -a 256 "$APP" | cut -d ' ' -f 1)
+.private/tools/bin/python scripts/install.py "$BACKUP" "$APP" "$SHA256" \
+  --previous "$PREVIOUS" --receipt "$RECEIPT"
+```
+
+Check the digest against the intended build, device identity and app range. To install, repeat the verified command with `--apply`. Keep the new verified receipt. Stop if a write intent exists without a verified result. Inspect the live image and receipts before any further write.
+
+To return to a previous Miss Minute version after a verified upgrade, run the same upgrade check with the saved release as the target, the current development image as `--previous` and its matching receipt. Use a fresh private copy of the verified backup and matching receipt. After installation, check Wi-Fi, volume and the silent Vercel test before opening a microphone.

@@ -91,13 +91,21 @@ For example, save a non-sensitive preference in Observatory, then ask for it in 
 sequenceDiagram
     participant B as Badge
     participant G as Gateway
+    participant F as Trusted forwarder
     participant W as Private worker
     participant A as Named agent
     B->>G: Ask Envy to review the setup
     G-->>B: Read back recipient and draft
     B->>G: Confirm send
     G->>G: Queue one job for this workspace
-    G->>W: Deliver confirmed envelope
+    alt SSH mode verified with Wrath and Flask
+        F->>G: Request next confirmed job
+        G-->>F: Return envelope
+        F->>F: Verify Tailscale peer and SSH host key
+        F->>W: Send envelope over SSH on standard input
+    else Tagged push mode
+        G->>W: Deliver job through the private tunnel
+    end
     W->>G: Claim job using ID and text digest
     G-->>W: Claim accepted
     W->>A: Send text to bound ACP session
@@ -160,6 +168,8 @@ The [gateway](../backend/api/voice.ts) accepts the question key only on the scop
 The [shared budget](costs.md) covers gateway calls. A separately synthesized acknowledgment is metered. Loss of spoken feedback does not roll back an already stored answer. Check the event status before repeating work.
 
 ## Away from home
+
+The badge needs an internet connection to Vercel. Only the private delivery route uses Tailscale. The [away-from-home trial](constellation-results.md#m3-and-m4--travel-and-private-delegation) used SSH forwarding. On the existing Wi-Fi, a confirmed Flask request waited in the queue while the badge answered a math question. The forwarder resumed and Flask replied on the same badge boot. The isolated tagged push test could not reach its listener. Treat that route as unverified for additional recipients.
 
 | Condition | Expected behavior |
 | --- | --- |
