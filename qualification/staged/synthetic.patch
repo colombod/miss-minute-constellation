@@ -8,7 +8,7 @@
      auto code=lv_event_get_code(e);
      if(code!=LV_EVENT_PRESSED && code!=LV_EVENT_PRESSING && code!=LV_EVENT_RELEASED && code!=LV_EVENT_PRESS_LOST)return;
      static lv_point_t first;
-@@ -363,252 +364,41 @@
+@@ -363,260 +364,41 @@
      return count;
  }
  void voice(void*){
@@ -129,6 +129,14 @@
 -                    unsigned count=checkGateway();
 -                    message("MMA1 CHECK %u %u\n",count,unsigned(net::ready()));
 -                    busy=false;
+-                }
+-                if(strcmp(cmd,"ROSTER")==0){
+-                    char summary[42],report[116];
+-                    if(useGateway()&&net::ready()&&roster.describe(summary,sizeof(summary),time(nullptr))){
+-                        int n=snprintf(report,sizeof(report),"MMA1 ROSTER %s %u %u %u %s\n",esp_app_get_description()->version,
+-                            roster.at.load(),roster.outgoing.load(),roster.incoming.load(),summary);
+-                        if(n>0&&n<int(sizeof(report)))sendBytes(report,n);
+-                    }else message("MMA1 ROSTER unavailable\n");
 -                }
 -                if(strcmp(cmd,"INBOX")==0)message("MMA1 INBOX %u %u %d\n",inbox.polls,unsigned(inbox.phase.load()),inbox.phase==Inbox::Idle?inbox.result:0);
 -                if((!strcmp(cmd,"TIMING")||!strcmp(cmd,"TIMINGCALL"))&&page==Page::Voice&&useGateway()&&net::ready()){

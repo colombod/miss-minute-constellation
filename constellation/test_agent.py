@@ -61,6 +61,15 @@ class Protocol(unittest.TestCase):
     def ask(self, message):
         self.send('session/prompt', sessionId=self.session, prompt=[dict(type='text', text=message)])
 
+    def test_native_context_is_private(self):
+        (self.home/'config.json').write_text(json.dumps({'config':{'instructions':'Be brief.'}}))
+        self.ask('[Configured agent instance context]\n' + 'private'*999 +
+                 '\n[/Configured agent instance context]\nhello')
+        self.agent.close()
+        self.assertEqual(self.gateway.asked[0][1], 'Assistant style and scope: Be brief.\nhello')
+        self.attach()
+        self.assertEqual(self.agent.history(self.session), [('hello','assistant answer')])
+
     def test_restart_and_isolation(self):
         self.ask('first message')
         self.agent.close()

@@ -4,6 +4,8 @@
 
 A conversation can begin at the badge, in Observatory, or with another agent. The gateway owns the badge connection and meters use. The private worker is involved only when a confirmed request needs to reach a named agent.
 
+[Responsibility review, Eve decision and memory reconciliation](responsibilities.md)
+
 ## What makes Miss Minute a Constellation agent
 
 In Observatory, open **Miss Minute (test)** to start or resume a conversation. The registered identity belongs to a Constellation Instance on the private host. It presents Miss Minute’s Agent Client Protocol (ACP) backend to Observatory. The ESP32 is a second interface to that assistant. Vercel supplies the public voice and profile services. The badge can reach them from ordinary Wi-Fi without a private route home.
@@ -32,8 +34,11 @@ flowchart TB
   subgraph Host["Private Constellation host"]
     Obs["Observatory"] -->|Inspect and ACP attach| Instance["Miss Minute Instance"]
     Instance -->|ACP over stdio| Agent["miss-minute-eve backend"]
+    Instance --> Native[("Profiles, relationships and native memory")]
+    Instance --> Sync["Directory publisher"]
+    Sync -->|Expiring policy snapshot| Store
     Agent --> Sessions[("Principal-scoped SQLite sessions")]
-    Worker["Private worker"] -->|Bound ACP sessions| Peers["Envy, Wrath, Flask or Winry"]
+    Worker["Private worker"] -->|Bound ACP sessions| Peers["Authorized peer Instances"]
   end
   Badge <-->|Paired WSS| Voice
   Badge <-->|Idle poll and playback ACK| Inbox
@@ -55,12 +60,14 @@ flowchart LR
   MM -->|Read labels on demand| Inventory["Observatory inventory"]
   Owner["Configuration panel"] -->|Validate and apply| Settings["Instance settings"]
   Settings --> MM
-  Settings --> Sync["Optional private sync"]
+  Owner --> Roles["Roles and relationships"]
+  Roles --> Sync["Private directory sync"]
+  Settings --> Sync
   Inventory --> Sync
   Sync -->|Scoped HTTPS update| Gateway["Gateway directory per workspace"]
   Gateway -->|Incoming policy| Inbox["MCP and badge inbox"]
   Gateway -->|Outgoing policy| Claim["Confirmed handoff"]
-  Settings -->|Recheck local recipient| Worker["Private worker"]
+  Roles -->|Recheck local recipient| Worker["Private worker"]
   Worker -->|Claim| Claim
 ```
 
@@ -100,11 +107,11 @@ The [badge](../firmware/main/main.cpp) handles touch, sound and the display. Dur
 
 The gateway tracks [playback receipts](../backend/lib/count-progress.mjs) to decide where to continue a count. A queued word may never reach the speaker. If the checkpoint is uncertain, the badge can ask which number you heard last. See [the audio path](voice-interruption.md).
 
-## One profile, separate conversations
+## Profiles, memory and conversations
 
 Observatory is the operator interface. It attaches to a Miss Minute **Instance** using the Agent Client Protocol (ACP). The [Python agent](../constellation/agent.py) uses a scoped grant to reach the gateway. The gateway signs requests to [Eve](../eve/README.md), which maintains profile memory for the paired identity.
 
-For example, save a non-sensitive preference in Observatory, then ask for it in a fresh badge conversation. Pairing lets the two clients recall that preference. Each ACP conversation retains its own session ID. Clearing a voice transcript leaves profile memory and agent jobs intact.
+That cross-device recall works only with the same signed Eve principal. A test Instance with its own principal can see the same roster yet have a different Eve profile. Native Constellation Memory is a separate store. See [the reconciliation design](responsibilities.md#reconcile-existing-memories). Each ACP conversation retains its own session ID. Clearing a voice transcript leaves profile memory and agent jobs intact.
 
 ## A request from the wearer
 

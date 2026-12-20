@@ -115,8 +115,7 @@ def revert_discovery(root):
 
 def defaults(config):
     env = config['backend']['env']
-    for key, value in {'MINUTE_ROSTER_VIEW':'names', 'MINUTE_RECIPIENTS':'Wrath',
-                       'MINUTE_AGENTS':'', 'MINUTE_QUIET':''}.items():
+    for key, value in {'MINUTE_ROSTER_VIEW':'names', 'MINUTE_QUIET':''}.items():
         env.setdefault(key, value)
 
 

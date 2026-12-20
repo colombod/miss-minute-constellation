@@ -126,6 +126,10 @@ class Agent:
                     and isinstance(b.get('text'), str) for b in blocks):
                 return self.error(ident, 'Only text is supported')
             question = '\n'.join(b['text'] for b in blocks).strip()
+            # Keep Instance-supplied context out of the model and stored prompts.
+            # Only the operator's configured instructions are forwarded below.
+            if question.startswith('[Configured agent instance context]'):
+                question = question.partition('\n[/Configured agent instance context]\n')[2].strip()
             if not question or len(question.encode()) > 3000:
                 return self.error(ident, 'Expected 1 to 3000 UTF-8 bytes')
             key = str(uuid.uuid4())
@@ -137,16 +141,27 @@ class Agent:
                 return self.error(ident, 'Previous turn unresolved. Inspect before continuing.', -32001)
             # Every remote invocation starts a fresh Eve session. Supply only complete,
             # same-session turns within the gateway's input bound.
+            config = self.home / 'config.json'
+            guidance = ''
+            if config.exists():
+                try:
+                    instructions = json.loads(config.read_text())['config'].get('instructions', '')
+                except (OSError, KeyError, ValueError):
+                    instructions = ''
+                if instructions:
+                    guidance = 'Assistant style and scope: ' + instructions.encode()[:900].decode(errors='ignore') + '\n'
             message = question
             for q, a in reversed(self.history(sid, include_local=False)[-8:]):
+                if q.startswith('[Configured agent instance context]'):
+                    continue
                 candidate = f'Previous user: {q}\nPrevious Miss Minute: {a}\n' + (
                     'Current request: ' + question if message == question else message)
-                if len(candidate.encode()) > 4000:
+                if len((guidance + candidate).encode()) > 4000:
                     break
                 message = candidate
             cancel = self.pending[sid] = threading.Event()
             local = directory.inquiry(question)
-            self.pool.submit(self.perform, ident, sid, key, question if local else message, cancel, local)
+            self.pool.submit(self.perform, ident, sid, key, question if local else guidance + message, cancel, local)
 
     def perform(self, ident, sid, key, message, cancel, local):
         try:

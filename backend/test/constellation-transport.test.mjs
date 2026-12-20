@@ -97,7 +97,7 @@ test('Observatory-managed senders are scoped to this workspace at publish, playb
     jsonrpc:'2.0',id:1,method:'tools/call',
     params:{name:'minute_speak',arguments:{kind:'question',text:'When?',key}}}))
   const folder='minute/directory/'+principal+'.json'
-  const snapshot={at:Math.floor(Date.now()/1000),roster:['Lust','Wrath'],outgoing:['Wrath'],incoming:[],quiet:''}
+  const snapshot={at:Math.floor(Date.now()/1000),reachable:2,roster:['Lust','Wrath'],outgoing:['Wrath'],incoming:[],quiet:''}
   globalThis.saved.set(folder,snapshot)
   assert.equal((await submit()).status,401)
   snapshot.incoming=['Lust']
@@ -106,7 +106,9 @@ test('Observatory-managed senders are scoped to this workspace at publish, playb
   snapshot.quiet='00-00 UTC'
   assert.equal((await poll()).status,204)
   snapshot.quiet=''
-  assert.equal((await poll()).status,200)
+  const heard=await poll()
+  assert.equal(heard.status,200)
+  assert.equal(heard.headers.get('x-minute-roster'),snapshot.at+' 2 2 1 1')
   assert.deepEqual(globalThis.spoken,['Lust asks. When?'])
   snapshot.incoming=[]
   assert.equal((await poll()).status,204)

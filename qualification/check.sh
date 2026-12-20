@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-trap 'rm -f "$tmp"/TemporalEcho.* "$tmp/windows" "$tmp/question" "$tmp/history" "$tmp/pause" "$tmp/duplex"; rmdir "$tmp"' EXIT
+trap 'rm -f "$tmp"/TemporalEcho.* "$tmp/windows" "$tmp/question" "$tmp/roster" "$tmp/history" "$tmp/pause" "$tmp/duplex"; rmdir "$tmp"' EXIT
 export LEAN_PATH="$tmp${LEAN_PATH:+:$LEAN_PATH}"
 "${LEAN:-lean}" -o "$tmp/TemporalEcho.olean" contracts/TemporalEcho.lean
 for spec in contracts/*.lean; do
@@ -19,6 +19,8 @@ done
 sh scripts/check_gateway.sh
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror constellation/test_question.cpp -o "$tmp/question"
 "$tmp/question"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Ifirmware/main constellation/test_roster.cpp -o "$tmp/roster"
+"$tmp/roster"
 python3 -B -m unittest discover -s constellation
 python3 -B qualification/constellation/verify.py
 PYTHONPATH=scripts python3 -B -m unittest test_wrath

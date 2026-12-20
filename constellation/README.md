@@ -8,7 +8,7 @@
 
 ## Manage through Observatory
 
-[Open Talk, see every registered peer and edit permissions](../docs/observatory.md). Discovery reads the live local inventory. The optional managed gateway uses the lists in Miss Minute’s **Configuration** panel. Without that connection, the legacy gateway and worker settings below still apply.
+[Open Talk, see every registered peer and edit permissions](../docs/observatory.md). Discovery reads the live local inventory. Use native **Roles & relationships** for managed permissions. The legacy environment lists below apply only to standalone installations. See [component ownership and memory](../docs/responsibilities.md).
 
 ## Wearing the badge
 

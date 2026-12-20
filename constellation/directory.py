@@ -92,8 +92,17 @@ def answer(home: Path, text='/agents'):
         return 'I cannot verify the Observatory roster right now. Check the connection and try again.'
 
 
+def organization(home, expected):
+    result = subprocess.run([home / 'bin/agent-instance', '--home', home, 'api', 'GET', 'organization'],
+                            stdin=subprocess.DEVNULL, capture_output=True, timeout=8, check=True)
+    data = json.loads(result.stdout)
+    if data['individual']['id'] != expected or data['schema'] != 'agent-instance.organization/1':
+        raise ValueError('Unexpected Constellation identity')
+    return data['organization']
+
+
 def policy(home: Path):
-    """Project only the names and explicitly selected permissions, never endpoint data."""
+    """Only native relationships can authorize a voice exchange. Never use a label as identity."""
     config = json.loads((home / 'config.json').read_text())['config']
     own = json.loads((home / 'registered.json').read_text())['id']
     root = Path(json.loads((home / 'observatory.json').read_text())['home'])
@@ -101,15 +110,31 @@ def policy(home: Path):
     peers = roster(items, own, config['instance_id'])
     names = [name for name, _ in peers]
     env = config['backend']['env']
+    org = organization(home, config['instance_id'])
+    active = {a['id'] for a in org['assignments'] if a['active'] and a['audience']['kind'] == 'owner'}
+    by_id = {}
+    for item in items:
+        pin = (item.get('management') or {}).get('expected_id')
+        if (item.get('kind') == 'agent' and pin and pin != config['instance_id'] and
+                (item.get('observation') or {}).get('instance_id') == pin):
+            by_id.setdefault(pin, []).append(item['label'])
 
-    def allowed(key):
-        chosen = [s.strip() for s in env.get(key, '').split(',') if s.strip()]
-        return sorted({name for name in chosen if re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,47}', name)
-                       and name in names and sum(other.casefold() == name.casefold() for other in names) == 1
-                       and name.casefold() not in ('rath', 'me', 'profile', 'directory')})
-
-    snapshot = dict(roster=names, incoming=allowed('MINUTE_AGENTS'),
-                    outgoing=allowed('MINUTE_RECIPIENTS'), quiet=env.get('MINUTE_QUIET', ''))
+    def allowed(direction):
+        permitted = set()
+        for rel in org['relationships']:
+            if not (rel['active'] and rel[direction] and 'minute-voice' in active.intersection(rel['assignment_ids'])):
+                continue
+            labels = by_id.get(rel['peer_agent_id'], [])
+            if len(labels) != 1:
+                continue
+            name = labels[0]
+            if (re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,47}', name) and name in names
+                    and sum(other.casefold() == name.casefold() for other in names) == 1
+                    and name.casefold() not in ('rath', 'me', 'profile', 'directory')):
+                permitted.add(name)
+        return sorted(permitted)
+    snapshot = dict(roster=names, incoming=allowed('receive'),
+                    outgoing=allowed('send'), quiet=env.get('MINUTE_QUIET', ''))
     return snapshot, items
 
 

@@ -53,7 +53,7 @@ if(!operation){
   const current=await authenticate(new Request(url,{method:'POST',headers}))
   assert.equal(current.principalId,principal)
   const session={id:randomUUID(),auth:{current}}
-  const slot='profile',node='root',appRoot=fileURLToPath(new URL('../eve/',import.meta.url))
+  const slot='profile',node='__root__',appRoot=fileURLToPath(new URL('../eve/',import.meta.url))
   const namespace=defaultNamespace({slot,node,appRoot})
   const scope=createMemoryScope({namespace,slot,scope:profile.scope({session})})
   const ctx={session,memory:{slot,scope},abortSignal:AbortSignal.timeout(5000)}

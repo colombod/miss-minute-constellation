@@ -14,7 +14,13 @@ def sync(home, now):
     match = re.fullmatch(r'mma1\.directory\.([a-f0-9]{32})\.(\d{10})\.[\w-]{86}', token)
     if not match or int(match[2]) <= now:
         raise ValueError('Missing or expired directory grant')
-    snapshot, _ = policy(home)
+    snapshot, rows = policy(home)
+    config = json.loads((home / 'config.json').read_text())['config']
+    if config['backend']['env'].get('MINUTE_ROSTER_VIEW') == 'status':
+        from directory import roster
+        own = json.loads((home / 'registered.json').read_text())['id']
+        peers = roster(rows, own, config['instance_id'])
+        snapshot['reachable'] = sum(health == 'reachable' for _, health in peers)
     snapshot['at'] = now
     conn = http.client.HTTPSConnection('miss-minute-agent.vercel.app', timeout=12)
     try:

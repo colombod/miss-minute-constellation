@@ -21,6 +21,8 @@ extern const unsigned char minuteVad[] asm("_binary_minute_vad_bin_start");
 #include "scope_trace.hpp"
 #include "nvs.h"
 #include <cmath>
+#include <ctime>
+#include "roster.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -58,6 +60,7 @@ std::atomic<unsigned> repeatAt{0};
 std::atomic<const char*> gatewayState{"Voice idle"};
 std::atomic<bool> liveArmed{false},wifiLive{true};
 std::atomic<bool> autoMic{false};
+Roster roster;
 std::atomic<unsigned> touches{0};
 bool useGateway(){return wifiLive && net::configured() && net::token() && !liveArmed;}
 char instructions[180];
@@ -147,6 +150,8 @@ void redraw(lv_timer_t*){
             set(rows[0],heading);
             if(net::joined())net::network_name(name,sizeof(name));
             const char *clock=net::ready()?"Clock synced":net::joined()?"Syncing clock":"Clock pending";
+            char summary[42];
+            if(net::ready()&&useGateway()&&roster.describe(summary,sizeof(summary),time(nullptr)))clock=summary;
             snprintf(info,sizeof(info),"%s\n%s\n%u saved   /   %s\n%s\n%s",net::state(),
                 *name?name:"-",net::count(),net::token()?"Paired":"Unpaired",clock,
                 liveArmed?"USB live":busy?gatewayState.load():lastEnd.load());
@@ -454,6 +459,14 @@ void voice(void*){
                     unsigned count=checkGateway();
                     message("MMA1 CHECK %u %u\n",count,unsigned(net::ready()));
                     busy=false;
+                }
+                if(strcmp(cmd,"ROSTER")==0){
+                    char summary[42],report[116];
+                    if(useGateway()&&net::ready()&&roster.describe(summary,sizeof(summary),time(nullptr))){
+                        int n=snprintf(report,sizeof(report),"MMA1 ROSTER %s %u %u %u %s\n",esp_app_get_description()->version,
+                            roster.at.load(),roster.outgoing.load(),roster.incoming.load(),summary);
+                        if(n>0&&n<int(sizeof(report)))sendBytes(report,n);
+                    }else message("MMA1 ROSTER unavailable\n");
                 }
                 if(strcmp(cmd,"INBOX")==0)message("MMA1 INBOX %u %u %d\n",inbox.polls,unsigned(inbox.phase.load()),inbox.phase==Inbox::Idle?inbox.result:0);
                 if((!strcmp(cmd,"TIMING")||!strcmp(cmd,"TIMINGCALL"))&&page==Page::Voice&&useGateway()&&net::ready()){

@@ -1,5 +1,8 @@
 // Execute the firmware state machine, replacing only the platform and I/O.
 #include <atomic>
+#include <ctime>
+#include "../firmware/main/roster.hpp"
+Roster roster;
 #include <cassert>
 #include <cstdio>
 #include <cstring>

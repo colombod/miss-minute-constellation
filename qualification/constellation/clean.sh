@@ -32,3 +32,6 @@ python3 -B /src/manage.py --observatory "$HOME/obs" --check
 python3 -B /src/manage.py --observatory "$HOME/obs" --refresh
 PYTHONPATH=/src python3 -B /checks/roster.py "$HOME/obs"
 python3 -B /src/manage.py --observatory "$HOME/obs" --rollback
+python3 -B /src/manage.py --observatory "$HOME/obs" --upgrade
+python3 -B /src/persona.py --observatory "$HOME/obs"
+PYTHONPATH=/src python3 -B /checks/memory_check.py

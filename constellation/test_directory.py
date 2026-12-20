@@ -41,13 +41,16 @@ class Inventory(unittest.TestCase):
                         'MINUTE_AGENTS':'Bravo,missing','MINUTE_QUIET':'21-08 UTC'}}}
             (home/'config.json').write_text(json.dumps({'config':config}))
             items = [dict(id='self', management={'expected_id':'mine'}),
-                     dict(id='b', label='Bravo', kind='agent'),
+                     dict(id='b', label='Bravo', kind='agent', management={'expected_id':'second'}, observation={'instance_id':'second'}),
                      dict(id='d', label='Delta',kind='agent',management={'expected_id':'pin'},
                           observation={'instance_id':'pin'})]
             peer = home.parent/'delta'
             peer.mkdir()
             (peer/'config.json').write_text(json.dumps({'config':dict(instance_id='pin',name='Delta Agent',enabled=True)}))
-            with patch('directory.read',return_value=items):
+            org = dict(assignments=[dict(id='minute-voice',active=True,audience={'kind':'owner'})],
+                       relationships=[dict(peer_agent_id='pin',active=True,send=True,receive=False,assignment_ids=['minute-voice']),
+                                      dict(peer_agent_id='second',active=True,send=False,receive=True,assignment_ids=['minute-voice'])])
+            with patch('directory.read',return_value=items), patch('directory.organization',return_value=org):
                 snapshot, _ = directory.policy(home)
                 self.assertEqual(snapshot, dict(roster=['Bravo','Delta'],incoming=['Bravo'],
                                                 outgoing=['Delta'],quiet='21-08 UTC'))
@@ -63,6 +66,10 @@ class Inventory(unittest.TestCase):
                 self.assertEqual(directory.targets(home, workspace, 1)['Delta'][1], 'Delta Agent')
                 self.assertEqual(directory.targets(home, '2'*32, 1), {})
                 self.assertEqual(directory.targets(home, workspace, 2000000000), {})
+                org['assignments'][0]['active'] = False
+                self.assertEqual(directory.policy(home)[0]['incoming'], [])
+                self.assertEqual(directory.policy(home)[0]['outgoing'], [])
+                org['assignments'][0]['active'] = True
                 items[-1]['management']['expected_id'] = 'moved'
                 self.assertEqual(directory.targets(home, workspace, 1), {})
                 items.append(dict(id='alias',label='delta'))

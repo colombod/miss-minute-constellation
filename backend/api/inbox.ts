@@ -18,15 +18,20 @@ export async function GET(req:Request){
   const id=workspace(req.headers.get('authorization'),publicKey)
   if(!id)return status(401)
   const policy=await directory(id)
+  // The paired badge can show the same summary as Observatory without
+  // exposing peer identities on the lock screen or the serial port.
+  const summary=policy?.at?{'X-Minute-Roster':[policy.at,policy.roster.length,policy.reachable??-1,
+    policy.outgoing.length,policy.incoming.length].join(' ')}:undefined
+  const idle=(code:number)=>new Response(null,{status:code,headers:{...headers,...summary}})
   const agents=policy?.incoming??enabled()
   const incoming=agents.length&&req.headers.get('x-minute-events')==='1'&&!quiet(policy?.quiet??process.env.MINUTE_QUIET)?
     speech(await events(id).load(),agents):undefined
   const q=await outbox(id).load(),item=incoming??next(q)
   if(!item?.text){
-    if(q.items.some(x=>Date.now()-x.at<90000))return status(202)
+    if(q.items.some(x=>Date.now()-x.at<90000))return idle(202)
     const {job}=await mailbox(id).load()
-    if(job&&['claimed','queued'].includes(job.phase)&&Date.now()-job.at<600000)return status(202)
-    return status(204)
+    if(job&&['claimed','queued'].includes(job.phase)&&Date.now()-job.at<600000)return idle(202)
+    return idle(204)
   }
   const input=item.text.length>220?item.text.slice(0,195)+'... More is available.':item.text
   const finish=await reserve(id,'tts').catch(()=>null)
@@ -37,7 +42,7 @@ export async function GET(req:Request){
       if(u)rows.push(mini(u))
     })
     await finish(rows,rows.length===1)
-    return new Response(new Uint8Array(pcm),{headers:{...headers,'Content-Type':'application/octet-stream',
+    return new Response(new Uint8Array(pcm),{headers:{...headers,...summary,'Content-Type':'application/octet-stream',
       'Content-Length':String(pcm.byteLength),'X-Minute-Item':item.key,
       ...(incoming?{'X-Minute-Event':incoming.question?'question':'notice'}:{})}})
   } catch {

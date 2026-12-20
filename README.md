@@ -16,7 +16,7 @@ Derived from [colombod/miss-minute](https://github.com/colombod/miss-minute). Th
 
 ## Find Miss Minute in Observatory
 
-Open **Advanced controls → Agents → Miss Minute (test) → Open → Talk**. Enter `/agents` for the live roster or `/permissions` to inspect configured messaging. Choose **Configuration → Load configuration** to manage a connected Instance. [Configure discovery and permissions](docs/observatory.md).
+Open **Advanced controls → Agents → Miss Minute (test) → Open → Talk**. Enter `/agents` for the live roster or `/permissions` to inspect configured messaging. Use **Configuration** for instructions and the linked Instance’s **Roles & relationships** for messaging. [Configure discovery and permissions](docs/observatory.md).
 
 ## Answer another agent
 
@@ -49,15 +49,16 @@ flowchart LR
   subgraph Home[Private server]
     O[Observatory] -->|Inspect and ACP| I[Miss Minute Instance]
     I --> A[Python ACP engine]
-    W[Private worker] -->|Bound ACP sessions| P[Approved agents]
+    W[Private worker] -->|Bound ACP sessions| P[Peers with active relationships]
   end
-  A -->|Profile grant| G
+  I -->|Directory and active relationships via sync| G
+  A -->|Profile request| G
   G -->|Confirmed jobs via Tailscale| W
   W -->|Claim and return reply over HTTPS| G
   P <-->|Publish and retrieve via HTTP MCP| Q
 ```
 
-The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to a Miss Minute Instance. When you pair the two, the Instance and the badge can recall the same preferences through Eve. Ordinary voice works even when the private worker is offline.
+The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to a Miss Minute Instance. A shared Eve principal can recall the same preferences. An isolated test principal stays separate. [Which system owns each kind of memory?](docs/responsibilities.md) Ordinary voice works even when the private worker is offline.
 
 | What you want | What to do | What happens next |
 | --- | --- | --- |

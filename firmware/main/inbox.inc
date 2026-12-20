@@ -11,6 +11,7 @@ struct Inbox {
     enum Phase {Idle,Fetching,Ready};
     std::atomic<Phase> phase{Idle};
     int result=0;
+    char pendingRoster[48]{};
     unsigned polls=0;
     int request(){
         esp_http_client_config_t cfg={};
@@ -28,6 +29,9 @@ struct Inbox {
                     self->question=!strcmp(e->header_value,"question");
                     self->event=self->question||!strcmp(e->header_value,"notice");
                 }
+                if(!self->ack&&!strcasecmp(e->header_key,"X-Minute-Roster")&&
+                    strlen(e->header_value)<sizeof(self->pendingRoster))
+                    strcpy(self->pendingRoster,e->header_value);
                 if(!strcasecmp(e->header_key,"Content-Type"))
                     self->binary=!strcasecmp(e->header_value,"application/octet-stream");
             }
@@ -80,6 +84,7 @@ struct Inbox {
             if(strcmp(auth+7,net::token())||strncmp(url+8,net::host(),strlen(net::host()))){
                 phase=Idle;ack=false;next=0;return;
             }
+            if(!ack&&result!=-1)roster.accept(pendingRoster,time(nullptr));
             if(result>0){
                 if(page!=Page::Voice||held||busy.exchange(true))return;
                 memcpy(pcm,audio,result*2);
@@ -117,7 +122,7 @@ struct Inbox {
         if(!ack){
             snprintf(url,sizeof(url),"https://%s/api/inbox",net::host());
             snprintf(auth,sizeof(auth),"Bearer %s",net::token());
-            item[0]=0;binary=event=question=false;
+            pendingRoster[0]=0;item[0]=0;binary=event=question=false;
         }else if(strcmp(auth+7,net::token())){ack=false;return;}
         start();
     }
