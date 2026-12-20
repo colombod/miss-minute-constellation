@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Miss Minute's Observatory directory
+
+[Timer]
+OnActiveSec=5s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

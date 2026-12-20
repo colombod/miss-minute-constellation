@@ -99,6 +99,30 @@ class Protocol(unittest.TestCase):
         self.assertEqual(len(self.gateway.asked), 1)
         self.assertEqual(self.gateway.acked, [])
 
+    def test_directory_stays_local(self):
+        for name, value in [('observatory', {'home':str(self.home)}), ('registered', {'id':'self'}),
+                            ('config', {'config':{'instance_id':'mine','backend':{'env':{}}}})]:
+            (self.home/(name+'.json')).write_text(json.dumps(value))
+        items = [dict(id='self', management={'expected_id':'mine'}), dict(id='peer',label='Bravo')]
+        with patch('directory.read', return_value=items):
+            self.ask('/agents')
+            self.agent.close()
+        self.assertIn('Bravo', self.frames[-2]['params']['update']['content']['text'])
+        self.attach()
+        self.send('session/load', cwd=self.workspace, sessionId=self.session)
+        self.assertIn('Bravo',self.frames[-2]['params']['update']['content']['text'])
+        with patch('directory.read', side_effect=TimeoutError):
+            self.ask('/agents')
+            self.agent.close()
+        self.assertIn('cannot verify', self.frames[-2]['params']['update']['content']['text'])
+        self.assertFalse(self.gateway.asked or self.gateway.acked)
+        self.attach()
+        self.send('session/load', cwd=self.workspace, sessionId=self.session)
+        self.ask('ordinary request')
+        self.agent.close()
+        self.assertEqual(self.gateway.asked[0][1], 'ordinary request')
+        self.attach()
+
     def test_bad_inputs(self):
         for cwd, tools in [('/tmp', []), (self.workspace, [{}])]:
             self.send('session/new', cwd=cwd, mcpServers=tools)

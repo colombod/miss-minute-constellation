@@ -1,0 +1,7 @@
+[Unit]
+Description=Publish the permitted Miss Minute roster to its paired gateway
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -B %h/.local/share/agent-instance/miss-minute-test/bin/sync.py --home %h/.local/share/agent-instance/miss-minute-test

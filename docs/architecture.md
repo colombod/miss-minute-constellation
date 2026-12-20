@@ -45,6 +45,27 @@ flowchart TB
 
 [Target board · SKU 34554](https://www.waveshare.com/esp32-s3-touch-lcd-1.85b.htm?sku=34554) · [Wiring and codecs](firmware.md) · [Service setup](installation.md#configure-services) · [Instance setup](../constellation/README.md#install-the-observatory-test-agent)
 
+## Discovery and management
+
+The [management guide](observatory.md) covers the exact controls. Each directory query reads current agent registrations locally. Discovery excludes adapters and Miss Minute’s own identity. A dedicated admin credential allows the owner to edit this Instance through Observatory. ACP remains separate.
+
+```mermaid
+flowchart LR
+  Talk["Observatory Talk"] -->|ACP| MM["Miss Minute Instance"]
+  MM -->|Read labels on demand| Inventory["Observatory inventory"]
+  Owner["Configuration panel"] -->|Validate and apply| Settings["Instance settings"]
+  Settings --> MM
+  Settings --> Sync["Optional private sync"]
+  Inventory --> Sync
+  Sync -->|Scoped HTTPS update| Gateway["Gateway directory per workspace"]
+  Gateway -->|Incoming policy| Inbox["MCP and badge inbox"]
+  Gateway -->|Outgoing policy| Claim["Confirmed handoff"]
+  Settings -->|Recheck local recipient| Worker["Private worker"]
+  Worker -->|Claim| Claim
+```
+
+The optional gateway connection uses outbound HTTPS from the private host. It keeps agent discovery independent of messaging permissions. Managed mode requires a fresh policy before dispatch or speech. Local roster commands never need a model call.
+
 ## What happens when you open Observatory
 
 ```mermaid

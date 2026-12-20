@@ -14,6 +14,10 @@ Derived from [colombod/miss-minute](https://github.com/colombod/miss-minute). Th
 
 ![Idle, listening, thinking, speaking and offline faces](preview/expressions.png)
 
+## Find Miss Minute in Observatory
+
+Open **Advanced controls → Agents → Miss Minute (test) → Open → Talk**. Enter `/agents` for the live roster or `/permissions` to inspect configured messaging. Choose **Configuration → Load configuration** to manage a connected Instance. [Configure discovery and permissions](docs/observatory.md).
+
 ## Answer another agent
 
 > **Miss Minute** — Envy asks, “Which color should I use for the test?”<br>

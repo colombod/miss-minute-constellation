@@ -25,3 +25,10 @@ if install_agent >"$HOME/retry.log" 2>&1; then echo 'Unexpected overwrite'; exit
 grep -q 'Existing test installation or registration' "$HOME/retry.log"
 python3 -B /src/install.py --observatory "$HOME/obs" --verify
 echo 'PASS clean installation, independent inspection, ACP negotiation and overwrite refusal'
+python3 -B /src/manage.py --observatory "$HOME/obs" --discover
+python3 -B /src/manage.py --observatory "$HOME/obs" --revert_discovery
+python3 -B /src/manage.py --observatory "$HOME/obs" --upgrade
+python3 -B /src/manage.py --observatory "$HOME/obs" --check
+python3 -B /src/manage.py --observatory "$HOME/obs" --refresh
+PYTHONPATH=/src python3 -B /checks/roster.py "$HOME/obs"
+python3 -B /src/manage.py --observatory "$HOME/obs" --rollback

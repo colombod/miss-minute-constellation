@@ -1,3 +1,4 @@
+import type {Directory} from './directory.ts'
 import {voiceAnswer,type ReplyDraft,type Agent,type events} from './events.ts'
 import {allow} from './guard.mjs'
 import {createHash, randomUUID, verify} from 'node:crypto'
@@ -9,6 +10,7 @@ export interface Mailbox {
   privateRoute:boolean
   forwardSSH?:boolean
   recipients?:Agent[]
+  directory?:()=>Promise<Directory|undefined>
   events?:ReturnType<typeof events>
   load():Promise<Snapshot>
   save(state:Snapshot):Promise<void>
@@ -51,13 +53,25 @@ export type LiveTurn = {
 export async function route(transcript:string, box:Mailbox, live?:LiveTurn):Promise<string|undefined>{
   const text=transcript.trim().replace(/^(?:hey |hi )?miss minutes?[,!:. ]+/i,'').trim()
   const cmd=text.toLowerCase().replace(/[.,!?:;]+/g,' ').replace(/\s+/g,' ').trim()
+  const policy=await box.directory?.()
   if(live&&box.events){
-    const response=await voiceAnswer(text,box.events,live)
+    const response=await voiceAnswer(text,box.events,live,policy?.incoming)
     if(response||!live.current())return response
   }
-  const recipients=box.recipients??[]
-  const menu=recipients.length?'Available agents are Wrath, '+recipients.join(', ')+'. Say Ask and the agent name.':help
-  const ask=/^(?:please\s+)?(?:ask|tell|message|send (?:a )?message to|hand off to|chiedi a|di[’']? a|manda un messaggio a)\s+(wrath|rath|my agent|the agent|il mio agente|flask|envy|winry)\b[\s,:.\-–—]*(.+)$/is.exec(text)
+  const recipients=policy?.outgoing.filter(name=>name!=='Wrath')??box.recipients??[]
+  if(policy&&/^(?:who|which|list|show|what).*(?:agents|constellation|observatory)/i.test(cmd)&&!/(?:hand ?off|message|send|contact)/i.test(cmd)){
+    if(!policy.at)return 'The Observatory directory is unavailable right now.'
+    return policy.roster.length?'I see '+policy.roster.join(', ')+'.':'No other agents are registered.'
+  }
+  const menu=policy?(policy.outgoing.length?'You can send a confirmed request to '+policy.outgoing.join(', ')+'.':
+    'No handoffs are enabled right now. Check Miss Minute in Observatory.'):recipients.length?'Available agents are Wrath, '+recipients.join(', ')+'. Say Ask and the agent name.':help
+  const named=/^(?:please\s+)?(?:ask|tell|message|send (?:a )?message to|hand off to|chiedi a|di[’']? a|manda un messaggio a)\s+(my agent|the agent|il mio agente|[A-Za-z][A-Za-z0-9_]{0,47})\b[\s,:.\-–—]*(.+)$/is.exec(text)
+  const ask=named&&(/^(?:wrath|rath|my agent|the agent|il mio agente|flask|envy|winry)$/i.test(named[1])||
+      policy?.roster.some(x=>x.toLowerCase()===named[1].toLowerCase()))?named:null
+  if(policy&&ask){
+    const name=/^(?:rath|my agent|the agent|il mio agente)$/i.test(ask[1])?'Wrath':ask[1]
+    if(!policy.outgoing.some(x=>x.toLowerCase()===name.toLowerCase())||!live)return menu
+  }
   const confirm=/^(?:confirm send|send it|confirm send to (?:w?rath|my agent)|conferma invio|invia il messaggio)$/.test(cmd)
   const cancel=/^(?:cancel|cancel (?:the )?(?:handoff|message|draft)|annulla|annulla il messaggio)$/.test(cmd)
   const target=recipients.find(name=>name.toLowerCase()===ask?.[1].toLowerCase())
@@ -91,6 +105,7 @@ export async function route(transcript:string, box:Mailbox, live?:LiveTurn):Prom
   if(confirm){
     if(active||job?.phase==='claimed')return 'That request is already in progress.'
     if(job?.phase!=='draft'||!fresh(job,draftTime))return 'There’s no pending message to send.'
+    if(policy&&!policy.outgoing.includes(who))return 'Recipient unavailable. Nothing was sent.'
     if(live?.response||job.recipient&&(!recipients.includes(job.recipient)||cmd.startsWith('confirm send to ')))
       return 'Recipient mismatch. Nothing was sent.'
     if(!box.privateRoute)return 'The private link to '+who+' is offline. Nothing was sent.'
@@ -120,18 +135,25 @@ export async function route(transcript:string, box:Mailbox, live?:LiveTurn):Prom
 export async function workerAction(input:unknown,box:Mailbox){
   if(!input||typeof input!=='object'||!('op' in input))throw Error('invalid operation')
   const {job,version}=await box.load()
+  const policy=await box.directory?.()
+  if(policy&&job&&(input.op==='next'||input.op==='claim')){
+    const name=job.recipient??'Wrath'
+    if(!policy.outgoing.includes(name))return null
+    if(input.op==='claim'&&(!('agents' in input)||!Array.isArray(input.agents)||!input.agents.includes(name)))return null
+  }
+  const recipients=policy?.outgoing??box.recipients
   // A forwarder can only retrieve an explicitly confirmed, live envelope.
   // Its read grants no dispatch right. The destination must still claim it.
   if(input.op==='next'){
     if(!box.forwardSSH||!box.privateRoute||job?.phase!=='queued'||!fresh(job,queueTime))return null
-    if(job.recipient&&!box.recipients?.includes(job.recipient))return null
+    if(job.recipient&&!recipients?.includes(job.recipient))return null
     return {id:job.id,message:job.message,at:Math.floor(Date.now()/1000)}
   }
   if(input.op==='claim'){
     if(job?.phase!=='queued'||!fresh(job,queueTime))return null
     if(!box.privateRoute||!('id' in input)||input.id!==job.id||
        !('digest' in input)||input.digest!==createHash('sha256').update(job.message).digest('hex'))return null
-    if(job.recipient&&(!box.recipients?.includes(job.recipient)||!('agents' in input)||
+    if(job.recipient&&(!recipients?.includes(job.recipient)||!('agents' in input)||
       !Array.isArray(input.agents)||!input.agents.includes(job.recipient)))return null
     await box.save({job:{...job,phase:'claimed',at:Date.now()},version})
     return {id:job.id,...(job.recipient?{recipient:job.recipient}:{})}

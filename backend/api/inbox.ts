@@ -1,3 +1,4 @@
+import {directory} from '../lib/directory.ts'
 import {events,speech,enabled,quiet,heard} from '../lib/events.ts'
 import {blob} from '../lib/store.ts'
 import {profilePrincipal,workspace} from '../lib/access.ts'
@@ -16,8 +17,9 @@ const valid=(s:string)=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s)
 export async function GET(req:Request){
   const id=workspace(req.headers.get('authorization'),publicKey)
   if(!id)return status(401)
-  const agents=enabled()
-  const incoming=agents.length&&req.headers.get('x-minute-events')==='1'&&!quiet(process.env.MINUTE_QUIET)?
+  const policy=await directory(id)
+  const agents=policy?.incoming??enabled()
+  const incoming=agents.length&&req.headers.get('x-minute-events')==='1'&&!quiet(policy?.quiet??process.env.MINUTE_QUIET)?
     speech(await events(id).load(),agents):undefined
   const q=await outbox(id).load(),item=incoming??next(q)
   if(!item?.text){
@@ -54,7 +56,7 @@ export async function POST(req:Request){
     if(!valid(ack))return status(400)
     if(req.headers.get('x-minute-event')==='played'){
       const store=events(id),q=await store.load()
-      if(!heard(q,ack,enabled()))return status(409)
+      if(!heard(q,ack,(await directory(id))?.incoming??enabled()))return status(409)
       await store.save(q)
       return status(204)
     }

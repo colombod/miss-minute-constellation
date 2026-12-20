@@ -1,6 +1,7 @@
 // Stateless Streamable HTTP MCP. An installation credential fixes the speaker
 // and workspace. No tool parameter can select a badge, URL or another sender.
-import {sender,events,eventAction} from '../lib/events.ts'
+import {directory} from '../lib/directory.ts'
+import {publisher,enabled,events,eventAction} from '../lib/events.ts'
 import {publicKey} from '../lib/paired.ts'
 
 const headers={'Cache-Control':'private, no-store'}
@@ -14,11 +15,11 @@ const tools=[
    inputSchema:{type:'object',properties:{key},required:['key'],additionalProperties:false}}
 ]
 const supported=['2025-11-25','2025-06-18','2025-03-26']
-export function endpoint(keyPem:string,open=events){
+export function endpoint(keyPem:string,open=events,policy=directory){
   return async(req:Request)=>{
     if(req.headers.has('origin'))return status(403)
-    const who=sender(req.headers.get('authorization'),keyPem)
-    if(!who)return status(401)
+    const who=publisher(req.headers.get('authorization'),keyPem)
+    if(!who||!((await policy(who.workspace))?.incoming??enabled()).includes(who.agent))return status(401)
     if(req.headers.get('content-type')?.split(';')[0]!=='application/json'||
        Number(req.headers.get('content-length'))>8192)return status(400)
     const version=req.headers.get('mcp-protocol-version')

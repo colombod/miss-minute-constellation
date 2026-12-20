@@ -2,14 +2,19 @@ import {verify} from 'node:crypto'
 import {blob} from './store.ts'
 
 export const names=['Wrath','Envy','Flask','Winry'] as const
-export type Agent=typeof names[number]
+export type Agent=string
 export const enabled=():Agent[]=>names.filter(name=>process.env.MINUTE_AGENTS?.split(',').includes(name))
-export function sender(header:string|null,key:string,agents=enabled(),now=Date.now()){
-  const m=/^Bearer (mma1\.events\.([a-f0-9]{32})\.([A-Za-z]+)\.(\d{10}))\.([\w-]{86})$/.exec(header||'')
-  if(!m||!agents.includes(m[3] as Agent)||Number(m[4])*1000<=now)return
+export function publisher(header:string|null,key:string,now=Date.now()){
+  const m=/^Bearer (mma1\.events\.([a-f0-9]{32})\.([A-Za-z][A-Za-z0-9_]{0,47})\.(\d{10}))\.([\w-]{86})$/.exec(header||'')
+  if(!m||Number(m[4])*1000<=now)return
   const sig=Buffer.from(m[5],'base64url')
   if(sig.toString('base64url')!==m[5]||!verify(null,Buffer.from(m[1]),key,sig))return
   return {workspace:m[2],agent:m[3] as Agent}
+}
+
+export function sender(header:string|null,key:string,agents=enabled(),now=Date.now()){
+  const who=publisher(header,key,now)
+  return who&&agents.includes(who.agent)?who:undefined
 }
 
 type Event={key:string,agent:Agent,text:string,kind:'notice'|'question',at:number,heard?:number,answer?:string}
@@ -90,7 +95,7 @@ export async function voiceAnswer(text:string,store:ReturnType<typeof events>,li
   if(live.response&&discard){live.clear?.();return 'Reply discarded.'}
   const named=/^tell\s+(\w+)\b[\s,:.\-–—]+(.+)$/is.exec(text)
   const bound=!!live.questionKey
-  if(!bound&&named&&!names.some(name=>name.toLowerCase()===named[1].toLowerCase()))return
+  if(!bound&&named&&!agents.some(name=>name.toLowerCase()===named[1].toLowerCase()))return
   if(!bound&&!named&&!offer&&!currentQuestion&&!confirm)return
   if(live.source!=='mic'||!live.current())return
   const q=await store.load()

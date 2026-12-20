@@ -14,12 +14,13 @@ def issue(private, source, agent, days):
     if not re.fullmatch(r'mma1\.miss-minute\.[a-f0-9]{32}', data):
         raise ValueError('Expected paired workspace')
     key.public_key().verify(urlsafe_b64decode(sig + '=='), data.encode())
-    if agent not in ('Wrath', 'Envy', 'Winry', 'Flask', 'profile') or not 1 <= days <= 30:
+    if not re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,47}', agent) or not 1 <= days <= 30:
         raise ValueError('Invalid agent or lifetime')
     principal = data.split('.')[2]
     expiry = int(time.time()) + days * 86400
-    body = f'mma1.profile.{principal}.{expiry}' if agent == 'profile' else f'mma1.events.{principal}.{agent}.{expiry}'
-    return ('Bearer ' if agent != 'profile' else '') + body + '.' + urlsafe_b64encode(key.sign(body.encode())).decode().rstrip('=')
+    special = agent in ('profile', 'directory')
+    body = f'mma1.{agent}.{principal}.{expiry}' if special else f'mma1.events.{principal}.{agent}.{expiry}'
+    return ('' if special else 'Bearer ') + body + '.' + urlsafe_b64encode(key.sign(body.encode())).decode().rstrip('=')
 
 
 if __name__ == '__main__':

@@ -12,6 +12,8 @@ import threading
 import time
 import uuid
 
+import directory
+
 
 class Gateway:
     def __init__(self, token):
@@ -76,8 +78,8 @@ class Agent:
         update = dict(sessionUpdate=role + '_message_chunk', content=dict(type='text', text=text))
         self.emit(dict(jsonrpc='2.0', method='session/update', params=dict(sessionId=sid, update=update)))
 
-    def history(self, sid):
-        return self.db.execute("SELECT question,answer FROM turns WHERE session=? AND state='done' ORDER BY seq", (sid,)).fetchall()
+    def history(self, sid, include_local=True):
+        return self.db.execute("SELECT question,answer FROM turns WHERE session=? AND (state='done' OR (state='local' AND ?)) ORDER BY seq", (sid, include_local)).fetchall()
 
     def handle(self, frame):
         with self.lock:
@@ -95,7 +97,7 @@ class Agent:
                     return self.error(ident, 'Expected one ACP v1 initialization')
                 self.initialized = True
                 return self.send(ident, dict(protocolVersion=1, agentCapabilities={'loadSession': True},
-                    agentInfo=dict(name='miss-minute-eve', title='Miss Minute', version='0.1.0')))
+                    agentInfo=dict(name='miss-minute-eve', title='Miss Minute', version='0.2.0')))
             if not self.initialized:
                 return self.error(ident, 'Initialize first')
             if method in ('session/new', 'session/load'):
@@ -136,26 +138,27 @@ class Agent:
             # Every remote invocation starts a fresh Eve session. Supply only complete,
             # same-session turns within the gateway's input bound.
             message = question
-            for q, a in reversed(self.history(sid)[-8:]):
+            for q, a in reversed(self.history(sid, include_local=False)[-8:]):
                 candidate = f'Previous user: {q}\nPrevious Miss Minute: {a}\n' + (
                     'Current request: ' + question if message == question else message)
                 if len(candidate.encode()) > 4000:
                     break
                 message = candidate
             cancel = self.pending[sid] = threading.Event()
-            self.pool.submit(self.perform, ident, sid, key, message, cancel)
+            local = directory.inquiry(question)
+            self.pool.submit(self.perform, ident, sid, key, question if local else message, cancel, local)
 
-    def perform(self, ident, sid, key, message, cancel):
+    def perform(self, ident, sid, key, message, cancel, local):
         try:
-            answer = self.gateway.ask(key, message)
+            answer = directory.answer(self.home, message) if local else self.gateway.ask(key, message)
         except Exception:
             answer = None
         with self.lock:
             cancelled = cancel.is_set()
-            state = 'cancelled' if cancelled else 'done' if answer else 'unknown'
+            state = 'cancelled' if cancelled else ('local' if local else 'done') if answer else 'unknown'
             with self.db:
                 self.db.execute('UPDATE turns SET state=?,answer=? WHERE key=?',
-                                (state, answer if state == 'done' else None, key))
+                                (state, answer if not cancelled else None, key))
             del self.pending[sid]
             if cancelled:
                 self.send(ident, dict(stopReason='cancelled'))
@@ -164,7 +167,7 @@ class Agent:
                 self.send(ident, dict(stopReason='end_turn'))
             else:
                 self.error(ident, 'Eve outcome unverified. No automatic retry.', -32001)
-        if answer:
+        if answer and not local:
             try:
                 self.gateway.acknowledge(key)
             except Exception:

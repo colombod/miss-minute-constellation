@@ -87,6 +87,8 @@ def install(root, binary, token, isolated, standalone=False):
     (HOME / 'bin').mkdir()
     shutil.copy(binary, HOME / 'bin/agent-instance')
     shutil.copyfile(Path(__file__).with_name('agent.py'), HOME / 'bin/agent.py')
+    shutil.copyfile(Path(__file__).with_name('directory.py'), HOME / 'bin/directory.py')
+    write('observatory.json', {'home': str(root)})
     with (HOME / 'secrets/minute.token').open('x') as out:
         out.write(gateway.token)
     start(standalone)

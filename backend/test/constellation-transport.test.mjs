@@ -85,3 +85,30 @@ test('shared profile requests preserve principal without posting to the badge in
   assert.deepEqual(globalThis.profiles,[[principal,body.user]])
   assert.equal((await GET(req(badge))).status,204)
 })
+
+test('Observatory-managed senders are scoped to this workspace at publish, playback and ACK',async t=>{
+  process.env.MINUTE_DIRECTORY='observatory'
+  t.after(()=>{delete process.env.MINUTE_DIRECTORY})
+  globalThis.saved=new Map()
+  globalThis.spoken=[]
+  const auth=bearer('mma1.events.'+principal+'.Lust.2000000000')
+  const key=randomUUID()
+  const submit=()=>publish(req(auth,{},{
+    jsonrpc:'2.0',id:1,method:'tools/call',
+    params:{name:'minute_speak',arguments:{kind:'question',text:'When?',key}}}))
+  const folder='minute/directory/'+principal+'.json'
+  const snapshot={at:Math.floor(Date.now()/1000),roster:['Lust','Wrath'],outgoing:['Wrath'],incoming:[],quiet:''}
+  globalThis.saved.set(folder,snapshot)
+  assert.equal((await submit()).status,401)
+  snapshot.incoming=['Lust']
+  assert.equal((await submit()).status,200)
+  const poll=()=>GET(req(badge,{'x-minute-events':'1'}))
+  snapshot.quiet='00-00 UTC'
+  assert.equal((await poll()).status,204)
+  snapshot.quiet=''
+  assert.equal((await poll()).status,200)
+  assert.deepEqual(globalThis.spoken,['Lust asks. When?'])
+  snapshot.incoming=[]
+  assert.equal((await poll()).status,204)
+  assert.equal((await POST(req(badge,{'x-minute-event':'played','x-minute-ack':key},{}))).status,409)
+})

@@ -87,19 +87,41 @@ def run_agent(proc,message,binding,title='Wrath',home=HOME):
 
 TITLES={'Wrath':'Wrath','Envy':'Envy','Winry':'Winry Rockbell','Flask':'Flask'}
 
+def managed_targets():
+    # The worker must opt in locally. A forwarded message cannot select an installation.
+    path=os.environ.get('MINUTE_MANAGED_INSTANCE')
+    if not path:return None
+    sys.path.insert(0,str(ROOT.parent/'constellation'))
+    try:
+        from directory import targets as selected
+    finally:
+        sys.path.pop(0)
+    return selected(Path(path).resolve(), TOKEN.read_text().split('.')[2], time.time())
+
 def targets():
+    managed=managed_targets()
+    if managed is not None:return {name:value[0] for name,value in managed.items()}
     # Keep the original Wrath binding. Other names require double opt-in.
     enabled=os.environ.get('MINUTE_RECIPIENTS','').split(',')
     return {name:str(Path(HOME).parent/name.lower()) for name in TITLES
             if name=='Wrath' or name in enabled}
 
 def dispatch(message,recipient='Wrath'):
-    home=targets()[recipient]
+    managed=managed_targets()
+    if managed is not None:
+        home,title,pin=managed[recipient]
+        if not re.fullmatch('[a-f0-9-]{36}',pin):raise ValueError('invalid installation')
+        binding=recipient.lower()+'-'+pin
+        executable=HOME+'/bin/agent-instance'
+    else:
+        home,title=targets()[recipient],TITLES[recipient]
+        binding=recipient.lower()
+        executable=home+'/bin/agent-instance'
     workspace=TOKEN.read_text().split('.')[2]
     if not re.fullmatch('[a-f0-9]{32}',workspace):raise ValueError('invalid workspace')
-    command=['timeout','85',home+'/bin/agent-instance','acp','--home',home]
+    command=['timeout','85',executable,'acp','--home',home]
     with subprocess.Popen(command,cwd=home,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,stderr=subprocess.DEVNULL) as p:
-        try:return run_agent(p,message,ROOT/(recipient.lower()+'-'+workspace+'.session'),TITLES[recipient],home)
+        try:return run_agent(p,message,ROOT/(binding+'-'+workspace+'.session'),title,home)
         finally:
             p.stdin.close()
             try:p.wait(timeout=3)

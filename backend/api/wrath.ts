@@ -1,3 +1,4 @@
+import {directory,managed} from '../lib/directory.ts'
 import {events,enabled,names} from '../lib/events.ts'
 import {update} from '../lib/outbox.ts'
 import {waitUntil} from '@vercel/functions'
@@ -11,8 +12,9 @@ export function mailbox(id:string):Mailbox{
   const forwardSSH=mode==='ssh'
   const path='minute/wrath/'+id+'.json'
   return {
+    directory:managed()?()=>directory(id):undefined,
     recipients:names.filter(name=>name!=='Wrath'&&process.env.MINUTE_RECIPIENTS?.split(',').includes(name)),
-    events:enabled().length?events(id):undefined,
+    events:managed()||enabled().length?events(id):undefined,
     forwardSSH,
     privateRoute:forwardSSH||(mode==='push'&&!!process.env.TS_AUTHKEY),
     async load(){

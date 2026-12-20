@@ -6,6 +6,10 @@
 
 [See how a request moves through the system](../docs/architecture.md)
 
+## Manage through Observatory
+
+[Open Talk, see every registered peer and edit permissions](../docs/observatory.md). Discovery reads the live local inventory. The optional managed gateway uses the lists in Miss Minute’s **Configuration** panel. Without that connection, the legacy gateway and worker settings below still apply.
+
 ## Wearing the badge
 
 Swipe to Settings and select **Wi-Fi Live**. Leave the badge on its clock face. You can use any saved 2.4 GHz network with Internet access. The phone and badge need no tailnet credential. A notice plays when the badge next polls while idle, usually within 45 seconds plus synthesis. It never opens the mic. A busy call, Settings, loss of Wi-Fi or configured quiet hours can delay playback.
@@ -59,7 +63,7 @@ A session load replays completed messages from a private local SQLite file. A ne
 
 ## Enable agent-initiated speech
 
-Use the [gateway deployment process](../docs/installation.md#configure-services) for this branch. Retain the existing private Blob store, verifier, metering, provider and Eve bindings. Set `MINUTE_AGENTS` on the gateway to a comma-separated allowlist such as `Wrath,Flask`. An empty list disables this route. Set `MINUTE_QUIET` to a daily interval such as `20-08 Europe/Rome`. Omit it for no quiet period. The start hour is inclusive, the end exclusive. Invalid settings silence these offers. This setting covers unsolicited events, leaving ordinary profile replies and previously requested job results available.
+Use the [gateway deployment process](../docs/installation.md#configure-services) for this branch. Retain the existing private Blob store, verifier, metering, provider and Eve bindings. For a legacy deployment, set `MINUTE_AGENTS` on the gateway to a comma-separated allowlist such as `Wrath,Flask`. An empty list disables this route. Set `MINUTE_QUIET` to a daily interval such as `20-08 Europe/Rome`. Omit it for no quiet period. The start hour is inclusive, the end exclusive. Invalid settings silence these offers. This setting covers unsolicited events, leaving ordinary profile replies and previously requested job results available.
 
 Issue a separate sender header for each authorized Instance. The default lifetime is seven days. The supported range is one through 30 days.
 
@@ -107,7 +111,7 @@ Incoming speech requires a badge that advertises event support. The event store 
 
 ## Enable outbound private agents
 
-Keep the [Tailscale bridge](../docs/constellation.md#running-the-bridge) and its existing port, tag, peer identity and worker role. Install the updated worker before enabling additional destinations. Set `MINUTE_RECIPIENTS=Envy,Flask,Winry` or a subset on both the worker's user service and gateway. The signed job identifier and text digest must match an atomic claim. The worker takes the recipient only from the authenticated claim response. An old worker cannot claim additional destinations. The installed title for Winry is **Winry Rockbell**. Each agent has its own saved session per workspace.
+Keep the [Tailscale bridge](../docs/constellation.md#running-the-bridge) and its existing port, tag, peer identity and worker role. Install the updated worker before enabling additional destinations. For a legacy deployment, set `MINUTE_RECIPIENTS=Envy,Flask,Winry` or a subset on both the worker's user service and gateway. The signed job identifier and text digest must match an atomic claim. The worker takes the recipient only from the authenticated claim response. An old worker cannot claim additional destinations. The installed title for Winry is **Winry Rockbell**. Each agent has its own saved session per workspace.
 
 The existing worker expects a fixed server, account and installation layout. Review those bindings before adapting it to another deployment. The worker requests conversation only and denies interactive approvals. Existing server-side grants still apply. Keep higher-risk tools outside the connected agents' standing permissions.
 
