@@ -20,6 +20,10 @@ In the 0.8.0-rc3 source build, the badge sleeps after five idle minutes. Tap to 
 
 Open **Advanced controls → Agents → Miss Minute (test) → Open → Talk**. Enter `/agents` for the live roster or `/permissions` to inspect configured messaging. Use **Configuration** for instructions and the linked Instance’s **Roles & relationships** for messaging. [Configure discovery and permissions](docs/observatory.md).
 
+## Talk to a paired agent
+
+Say “Tell Roy to reply with ready.” Miss Minute sends a clear request directly. [Paired remote agents](docs/observatory.md#paired-remote-agents) can use their unique first name or full name. To talk after sleep, tap once to wake, wait for Wi-Fi, then hold the face until the cream bars appear. Release and speak.
+
 ## Answer another agent
 
 > **Miss Minute** — Envy asks, “Which color should I use for the test?”<br>

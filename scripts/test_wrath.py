@@ -66,4 +66,59 @@ class Tests(unittest.TestCase):
             self.assertNotIn(job['message'],' '.join(args))
             self.assertEqual(json.loads(run.call_args.kwargs['input']),job)
 
+
+
+class RemoteTests(unittest.TestCase):
+    def test_paired_voice_body(self):
+        from paired_acp import spoken_body
+        for title, body in [('Roy Mustang', 'Mustang, reply with ready'),
+                            ('Maes Hughes', 'Hughes to reply with ready'),
+                            ('Olivier Mira Armstrong', 'Mira Armstrong: reply with ready'),
+                            ('Olivier Mira Armstrong', 'reply with ready')]:
+            self.assertEqual(spoken_body(title, body), 'reply with ready')
+        for text in ('Mustang.', 'Mustang or Envy, hello', 'Mustang and Envy, hello'):
+            with self.assertRaises(ValueError):
+                spoken_body('Roy Mustang', text)
+
+    def test_require_live_identity(self):
+        import paired_acp
+        peer = SimpleNamespace(url='wss://local.invalid:9000/api/v1/acp', pin='pin', title='Roy Mustang')
+        status = dict(instance_id='pin', name=peer.title, enabled=True, setup_complete=True)
+        with patch('paired_acp.http.client.HTTPSConnection') as client:
+            response = client.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = json.dumps(status)
+            paired_acp.verify(peer, None, {})
+            for bad in (dict(enabled=False), dict(instance_id='other'), dict(name='Other')):
+                response.read.return_value = json.dumps(dict(status, **bad))
+                with self.assertRaises(RuntimeError):
+                    paired_acp.verify(peer, None, {})
+
+    def test_retry_only_before_the_session(self):
+        import paired_acp
+        from unittest.mock import MagicMock
+        connect = MagicMock(side_effect=[TimeoutError(), MagicMock()])
+        peer = MagicMock(url='wss://agent.invalid/api/v1/acp')
+        with patch.dict('sys.modules', {'websockets.sync.client': SimpleNamespace(connect=connect)}), \
+                patch('paired_acp.ssl.create_default_context'), patch('paired_acp.verify') as verify:
+            with self.assertRaises(TimeoutError):
+                with paired_acp.connect(peer):
+                    raise TimeoutError('uncertain prompt outcome')
+            self.assertEqual(connect.call_count, 2)
+            self.assertEqual(verify.call_count, 2)
+
+    def test_paired_connection_reuses_permission_guard(self):
+        import paired_acp
+        from unittest.mock import Mock
+        socket = Mock()
+        socket.recv.side_effect = exchange(title='Roy Mustang').stdout
+        with TemporaryDirectory() as root:
+            result = wrath.run_agent(paired_acp.Transport(socket), 'hello', Path(root)/'session',
+                                     'Roy Mustang', '/remote/agent')
+        self.assertEqual(result, 'Clock ready.')
+        frames = [json.loads(call.args[0]) for call in socket.send.call_args_list]
+        self.assertEqual(frames[1]['params']['cwd'], '/remote/agent/workspace')
+        self.assertEqual(frames[-1]['result']['outcome']['outcome'], 'cancelled')
+
+
 if __name__=='__main__':unittest.main()

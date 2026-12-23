@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 import re
 import subprocess
+from typing import NamedTuple
 import unicodedata
 
 
@@ -142,6 +143,62 @@ def organization(home, expected):
     return data['organization']
 
 
+class Paired(NamedTuple):
+    url: str
+    token_file: Path
+    certificate: Path
+    workspace: str
+    title: str
+    pin: str
+
+
+def pairing(home, row):
+    """Accept only the standard, locally installed Observatory pairing layout."""
+    endpoint = row['id']
+    management = row.get('management') or {}
+    observed = row.get('observation') or {}
+    status = observed.get('status') or {}
+    pin = management.get('expected_id')
+    if (not re.fullmatch('[0-9a-f-]{36}', endpoint) or not pin or
+            management.get('provider') != 'agent-instance' or observed.get('instance_id') != pin
+            or status.get('instance_id') != pin
+            or status.get('name') != row['label'] or observed.get('health') != 'reachable'):
+        return None
+    root = Path(json.loads((home / 'observatory.json').read_text())['home'])
+    folder = root / 'paired-agents' / endpoint
+    token = root / 'secrets' / ('paired-' + endpoint)
+    cert = folder / 'tls/cert.pem'
+    acp = row.get('acp') or {}
+    cwd = acp.get('session_cwd') or ''
+    base = management.get('base_url', '')
+    url = urlsplit(base)
+    if (url.scheme != 'https' or not url.hostname or url.username is not None
+            or url.path or url.query or url.fragment or not url.port
+            or not (url.hostname.endswith('.ts.net') or
+                    (re.fullmatch('[0-9.]+', url.hostname) and
+                     ipaddress.ip_address(url.hostname) in ipaddress.ip_network('100.64.0.0/10')))):
+        return None
+    address = 'wss://' + url.netloc + '/api/v1/acp'
+    # Never execute a command supplied by the inventory. Only the enrolled
+    # peer's TLS endpoint and paired workspace can be selected.
+    if (management.get('ca_file') != str(cert) or management.get('credential_ref') != token.name
+            or acp.get('transport') != 'stdio' or acp.get('cwd') != str(folder)
+            or acp.get('args') != ['--home', str(folder), 'acp', '--url', address,
+                                  '--token-file', str(token)]
+            or not cwd.startswith('/') or '..' in Path(cwd).parts
+            or not cwd.endswith('/' + endpoint + '/workspace')
+            or any(not p.is_file() or p.resolve() != p for p in (cert, token))
+            or token.stat().st_mode & 0o077):
+        return None
+    return Paired(address, token, cert, cwd, row['label'], pin)
+
+
+def voice_name(label):
+    # The gateway consumes one word. A collision, even with an unpermitted
+    # peer, must never turn a partial name into an authorized destination.
+    return label.split(' ', 1)[0]
+
+
 def policy(home: Path):
     """Only native relationships can authorize a voice exchange. Never use a label as identity."""
     config = json.loads((home / 'config.json').read_text())['config']
@@ -160,6 +217,19 @@ def policy(home: Path):
                 (item.get('observation') or {}).get('instance_id') == pin):
             by_id.setdefault(pin, []).append(item['label'])
 
+    # Keep the full names for Observatory Talk. The wearable directory uses
+    # unique first names, with unchanged pairing and relationship identities.
+    short = {}
+    for name in names:
+        key = voice_name(name)
+        if sum(voice_name(other).casefold() == key.casefold() for other in names) != 1:
+            continue
+        if key != name:
+            row = next((item for item in items if item.get('label') == name), None)
+            if not row or row.get('kind') != 'agent' or not pairing(home, row):
+                continue
+        short[name] = key
+
     def allowed(direction):
         permitted = set()
         for rel in org['relationships']:
@@ -168,19 +238,20 @@ def policy(home: Path):
             labels = by_id.get(rel['peer_agent_id'], [])
             if len(labels) != 1:
                 continue
-            name = labels[0]
-            if (re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,47}', name) and name in names
-                    and sum(other.casefold() == name.casefold() for other in names) == 1
+            name = short.get(labels[0])
+            if not name or (direction == 'receive' and name != labels[0]):
+                continue
+            if (re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,47}', name)
                     and name.casefold() not in ('rath', 'me', 'profile', 'directory')):
                 permitted.add(name)
         return sorted(permitted)
-    snapshot = dict(roster=names, incoming=allowed('receive'),
+    snapshot = dict(roster=[short.get(n, n) for n in names], incoming=allowed('receive'),
                     outgoing=allowed('send'), quiet=env.get('MINUTE_QUIET', ''))
     return snapshot, items
 
 
 def targets(home: Path, workspace, now):
-    """Match the authorized peer to an installed, pinned sibling. No remote command data."""
+    """Match the authorized peer to its pinned local installation or paired endpoint."""
     token = (home / 'secrets/directory.token').read_text().strip()
     match = re.fullmatch(r'mma1\.directory\.([a-f0-9]{32})\.(\d{10})\.[\w-]{86}', token)
     if not match or match[1] != workspace or int(match[2]) <= now:
@@ -188,12 +259,17 @@ def targets(home: Path, workspace, now):
     snapshot, items = policy(home)
     bindings = {}
     for label in snapshot['outgoing']:
-        rows = [r for r in items if r.get('label') == label and r.get('kind') == 'agent']
+        rows = [r for r in items if r.get('kind') == 'agent' and voice_name(r['label']) == label]
         if len(rows) != 1:
             continue
         row = rows[0]
         pin = (row.get('management') or {}).get('expected_id')
         if not pin or pin != (row.get('observation') or {}).get('instance_id'):
+            continue
+        if row['label'] != label or ((row.get('management') or {}).get('credential_ref') or '').startswith('paired-'):
+            remote = pairing(home, row)
+            if remote:
+                bindings[label] = (remote, remote.title, pin)
             continue
         peer = home.parent / label.lower()
         if peer.is_symlink() or not (peer / 'config.json').is_file():

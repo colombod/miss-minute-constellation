@@ -28,7 +28,7 @@ The assignment ID is `minute-voice`. It must be active with owner audience. **Al
 
 Check `/permissions` in a new Talk session. Check **Debug** on the badge after the next synchronization and idle poll. A change to `MINUTE_ROSTER_VIEW` from `status` to `names` changes the badge from a reachable count to a total only. It also hides reachability in Talk. `MINUTE_QUIET` accepts a daily period such as `20-08 Europe/Rome`. An invalid nonempty value silences unsolicited offers.
 
-**Visibility and permission are separate.** A new agent appears without a code change. Only selected, unique, case-matched labels are eligible for messaging. The current speech grammar supports one-word names of up to 48 ASCII letters, digits or underscores starting with a letter. Names with spaces remain visible. Use a distinct label and retire the previous sender grant before reusing a name. Removing a destination cannot undo work already claimed.
+**Visibility and permission are separate.** A new agent appears without a code change. Only a peer with an active outgoing relationship under the Wearable assistant assignment can receive a voice request. An operational relationship alone does not grant that access. A paired remote agent with a multi-word name uses its unique first name for voice. The gateway accepts a name of up to 48 ASCII letters, digits or underscores starting with a letter. If two peers share a first name, the worker withholds the conflicting destination. Observatory keeps full labels. Use a distinct label and retire the previous sender grant before reusing a name. Removing a destination cannot undo work already claimed.
 
 **Deployment boundary.** Roster queries and configuration work on the registered Instance itself. The messaging fields describe the desired policy. They affect the wearable only after the [managed gateway connection](#connect-a-managed-gateway) is installed. A standalone 0.7.13 badge and gateway retain their existing behavior. A saved setting is not a delivery receipt.
 
@@ -54,13 +54,40 @@ This is a separate operator action. It publishes the peer labels, selected names
 
 1. Use a matched gateway and worker build. Check the [service bindings](installation.md#deploy-an-independent-installation), including the gateway host in [sync.py](../constellation/sync.py). Set `MINUTE_DIRECTORY=observatory` on the intended gateway deployment. This opts **all workspaces on that deployment** into managed policy. Use an isolated deployment first. Each workspace needs its own sync.
 2. On the pairing machine, issue a separate grant with `.private/tools/bin/python constellation/issue.py directory .private/badge.token .private/directory.token --days 7`. Transfer only that grant securely to the Instance owner as `$MM/secrets/directory.token` with mode 0600. Set `MM="$HOME/.local/share/agent-instance/miss-minute-test"`. Never reuse the admin, wearable or profile credential for sync.
-3. Set `MINUTE_MANAGED_INSTANCE` to the absolute path of that same Instance in the private worker's service environment or SSH receiver environment. The worker must use the matching workspace. For outgoing work, a peer must have a matching local installation under the lowercase label and its installation ID must match both the Observatory pin and inspection. The worker checks the local title during ACP negotiation. Each agent and workspace has a separate session binding.
+3. Set `MINUTE_MANAGED_INSTANCE` to the absolute path of that same Instance in the private worker's service environment or SSH receiver environment. The worker must use the matching workspace. Use a matching local installation under the lowercase label or a [paired remote agent](#paired-remote-agents). The installation ID must match both the Observatory pin and inspection. The worker checks the title during ACP negotiation. Each agent and workspace has a separate session binding.
 4. Run `python3 -B "$MM/bin/sync.py" --home "$MM"`. After confirming the response, install the [service](../home/miss-minute-directory.service) and [timer](../home/miss-minute-directory.timer) under `~/.config/systemd/user/`. Run `systemctl --user daemon-reload` and `systemctl --user enable --now miss-minute-directory.timer`. Check the service log and renew the separate directory grant before expiry. Keep both host clocks synchronized.
 5. For incoming speech, configure the [publisher grant and tools](../constellation/README.md#enable-agent-initiated-speech) on each chosen agent. For outgoing work, verify the [private delivery route](../constellation/README.md#enable-outbound-private-agents). Test a non-sensitive question and inspect the sender's receipt before using real information.
 
 The inventory reader uses the local CLI on loopback. When Observatory binds a private address and has a public HTTPS URL, the reader checks the system trust chain, hostname, configured listener IP and the installed leaf certificate before using the local control credential for a single GET of the endpoint list. The credential stays on the host. Keep the configured certificate file current after renewal. A redirect or identity mismatch stops publication. This path covers inventory reads. Administrative commands still use the Observatory CLI.
 
 The timer submits a fresh snapshot about every minute. A missing or 150-second-old snapshot disables incoming offers and new handoffs, including Wrath. It never silently reverts to the standalone list. Ordinary voice and the local Observatory roster are independent. If the private host is down, allow the lease to expire. Recheck the existing job before sending anything again.
+
+## Paired remote agents
+
+On the badge say “Tell Roy to reply with ready.” You can also use “Tell Roy Mustang to reply with ready.” The gateway queues the request for Roy. The worker recognizes the rest of the registered name at the beginning of the message. Use one recipient per request. “Queued” means the gateway accepted the job. A reply verifies completion.
+
+Pair the remote Instance with Observatory through Constellation Computer. Check the inspected identity, enabled status and remote workspace. In Miss Minute's **Roles & relationships**, create an active send-only relationship for that instance ID under **Wearable assistant**. Keep receive and detail sharing off unless separately required. The worker uses the pairing's private certificate and credential, verifies the live identity, then opens ACP over secure WebSocket. It ignores executable names from the roster. A handshake timeout gets one retry before starting a session. A submitted prompt is never retried.
+
+From the source checkout on the private worker host, install the optional transport alongside the existing managed service. Keep the existing environment override for the managed Instance.
+
+```sh
+umask 077
+worker="$HOME/.local/share/miss-minute-constellation-agent"
+instance="$HOME/.local/share/agent-instance/miss-minute-test"
+overrides="$HOME/.config/systemd/user/miss-minute-constellation.service.d"
+mkdir -p "$worker/constellation" "$overrides"
+uv venv --python /usr/bin/python3 "$worker/.acp-venv"
+uv pip install --python "$worker/.acp-venv/bin/python" -r scripts/requirements-paired.txt
+install -m 600 scripts/wrath.py scripts/paired_acp.py "$worker/scripts/"
+install -m 600 constellation/directory.py "$worker/constellation/"
+install -m 600 constellation/directory.py "$instance/bin/"
+install -m 600 home/paired-agent.conf "$overrides/"
+systemctl --user daemon-reload
+systemctl --user restart miss-minute-constellation.service
+systemctl --user start miss-minute-directory.service
+```
+
+Check the directory service log and compare the number of recipients with the expected outgoing permissions. The reachable count alone only reports the last inspection. The remote computer must be awake and reachable to answer.
 
 ## Verification
 

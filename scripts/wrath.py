@@ -119,9 +119,15 @@ def dispatch(message,recipient='Wrath'):
         executable=home+'/bin/agent-instance'
     workspace=TOKEN.read_text().split('.')[2]
     if not re.fullmatch('[a-f0-9]{32}',workspace):raise ValueError('invalid workspace')
+    session=ROOT/(binding+'-'+workspace+'.session')
+    if not isinstance(home,str):
+        from paired_acp import connect, spoken_body
+        body=spoken_body(title,message)
+        with connect(home) as conn:
+            return run_agent(conn,body,session,title,str(Path(home.workspace).parent))
     command=['timeout','85',executable,'acp','--home',home]
     with subprocess.Popen(command,cwd=home,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,stderr=subprocess.DEVNULL) as p:
-        try:return run_agent(p,message,ROOT/(binding+'-'+workspace+'.session'),title,home)
+        try:return run_agent(p,message,session,title,home)
         finally:
             p.stdin.close()
             try:p.wait(timeout=3)

@@ -70,3 +70,24 @@ test('discover everyone, edit permission in either direction, never default a bl
   assert.equal(await workerAction(claim,box),null)
   assert.match(await route('List agents',box,mic),/unavailable/)
 })
+
+test('voice names route directly and are checked again at worker claim',async()=>{
+  const roster=['Alphonse','Edward','Envy','Flask','Gluttony','Greed','Hawkeye','Lust',
+    'Maes','Olivier','Pride','Roy','Sloth','Winry','Wrath']
+  const full={Roy:'Roy Mustang',Maes:'Maes Hughes',Olivier:'Olivier Mira Armstrong'}
+  const settings={...policy(),roster,outgoing:roster}
+  assert.ok(valid(settings))
+  for(const recipient of roster){
+    for(const name of new Set([recipient,full[recipient]??recipient])){
+      let state={}
+      const box={directory:async()=>settings,privateRoute:true,
+        load:async()=>state,save:async next=>{state=next}}
+      const mic={source:'mic',current:()=>true,draft(){assert.fail('unexpected draft')}}
+      assert.equal(await route('Tell '+name+' to reply with ready',box,mic),'Queued for '+recipient+'.')
+      const {id,message}=state.job
+      assert.equal(state.job.phase,'queued')
+      const claim={op:'claim',id,digest:createHash('sha256').update(message).digest('hex'),agents:roster}
+      assert.deepEqual(await workerAction(claim,box),{id,recipient})
+    }
+  }
+})
