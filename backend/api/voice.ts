@@ -4,7 +4,7 @@ import {mini} from '../lib/meter.mjs'
 import {reply} from '../lib/realtime.ts'
 import {waitUntil} from '@vercel/functions'
 import {unpack,BatchOrder,downlink,voiceFailure} from '../lib/wire.mjs'
-import {convert} from '../lib/ima.mjs'
+import {convert,speakerBlock} from '../lib/ima.mjs'
 import {Playout} from '../lib/playout.mjs'
 import {update} from '../lib/outbox.ts'
 import {route} from '../lib/wrath.ts'
@@ -147,7 +147,7 @@ server.on('upgrade',(req,socket,head)=>{
           const [flags,frame]=agent.step(Buffer.concat([Buffer.of(control&255),clean]),echo?.candidate??undefined,control,evidence)
           if(replay&&Number(flags)&8)cuts++
           const output=Buffer.concat([Buffer.of(Number(flags)),frame as Buffer])
-          const wire=compact?convert(output,true):output
+          const wire=duplex&&!check?speakerBlock(output):compact?convert(output,true):output
           refs.push(compact?convert(wire,false).subarray(1):frame as Buffer)
           responses.push(wire)
           terminal=!!(Number(flags)&4)

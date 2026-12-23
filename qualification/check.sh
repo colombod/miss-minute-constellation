@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-trap 'rm -f "$tmp"/TemporalEcho.* "$tmp/windows" "$tmp/question" "$tmp/roster" "$tmp/history" "$tmp/pause" "$tmp/duplex"; rmdir "$tmp"' EXIT
+trap 'rm -f "$tmp"/TemporalEcho.* "$tmp/ima" "$tmp/windows" "$tmp/question" "$tmp/roster" "$tmp/history" "$tmp/pause" "$tmp/duplex"; rmdir "$tmp"' EXIT
 export LEAN_PATH="$tmp${LEAN_PATH:+:$LEAN_PATH}"
 "${LEAN:-lean}" -o "$tmp/TemporalEcho.olean" contracts/TemporalEcho.lean
 for spec in contracts/*.lean; do
@@ -34,6 +34,8 @@ python3 -B qualification/test_reconcile.py
 python3 -B qualification/reconcile.py
 python3 -B qualification/test_resumed.py
 python3 -B qualification/resumed.py
+"${CXX:-c++}" -std=c++17 -O2 scripts/test_ima.cpp -o "$tmp/ima"
+export IMA_TEST="$tmp/ima"
 cd backend
 node_modules/.bin/tsc --noEmit
 node --test test/*.test.mjs

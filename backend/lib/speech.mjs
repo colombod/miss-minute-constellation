@@ -1,3 +1,5 @@
+import {speakerPeak} from './ima.mjs'
+
 // Adaptive Live calls supply audio already filtered by the speech gate.
 export class Playback {
   gain=1
@@ -44,7 +46,7 @@ export class SpeakerLimit {
       const v=audio.readInt16LE(i)
       energy+=v*v;peak=Math.max(peak,Math.abs(v))
     }
-    const wanted=Math.min(1,2050/Math.sqrt(energy/480),7200/peak)
+    const wanted=Math.min(1,2050/Math.sqrt(energy/480),speakerPeak/peak)
     const target=Math.min(wanted,this.gain+.08)
     if(this.gain===1&&target===1)return
     const frames=target<this.gain?48:480
