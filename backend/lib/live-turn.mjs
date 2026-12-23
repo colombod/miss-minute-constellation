@@ -1,3 +1,4 @@
+import {voiceCommand} from './voice-command.mjs'
 import {policy} from './voice-policy.mjs'
 import {command} from './review.mjs'
 import {audible} from './guard.mjs'
@@ -53,7 +54,10 @@ export class LiveTurns {
   tick(at,drained){
     const t=this.turn
     if(!t)return
-    if(!t.sealed&&at-t.at>=policy.sealMs){
+    // Input arrives as fragments with no final marker. Allow a longer
+    // gap inside an outbound command before committing an external action.
+    const delay=this.box?.directory&&voiceCommand(t.text,true)?3000:policy.sealMs
+    if(!t.sealed&&at-t.at>=delay){
       t.sealed=true
       t.pending=true
       this.fulfill(t).catch(()=>this.log('turn failed')).finally(()=>{t.pending=false})
@@ -84,6 +88,7 @@ export class LiveTurns {
     const choice=this.draft?.heard?this.draft.choice:undefined
     if(this.draft?.choice)this.draft=undefined
     const mic={source:'mic',current,questionKey:t.questionKey,choice,
+      previous:this.previous,queued:job=>{this.previous=job},
       sending:()=>{if(current())t.sending=true},
       clarify:(choice,prompt)=>{
         if(!current())return

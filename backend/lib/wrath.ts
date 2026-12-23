@@ -1,3 +1,4 @@
+import {voiceCommand,capabilityQuestion} from './voice-command.mjs'
 import type {Directory} from './directory.ts'
 import {voiceAnswer,type ReplyDraft,type Agent,type events} from './events.ts'
 import {allow} from './guard.mjs'
@@ -61,7 +62,6 @@ function suggestedName(spoken:string, names:string[]){
   return near.length===1?near[0]:undefined
 }
 
-const imperative=/^(?:please\s+)?(?:ask|tell|message|send (?:a )?message to|hand off to|chiedi a|di[’']? a|manda un messaggio a)\s+(my agent|the agent|il mio agente|[\p{L}\p{N}_]+)(?=$|[\s,:.!?–—])(?:[\s,:.?!–—]+(.*))?$/isu
 function singleName(names:string[],spoken:string){
   const matches=names.filter(name=>name.toLowerCase()===spoken)
   return matches.length===1?matches[0]:undefined
@@ -110,14 +110,29 @@ async function managedSend(box:Mailbox,live:LiveTurn,policy:Directory,spoken:str
   // One compare-and-swap. A direct command never creates a confirmable draft.
   const now=Date.now()
   if(now/1000-policy.at>=150||policy.at>now/1000+10)return 'The Observatory directory is unavailable. Nothing sent.'
+  // A second recognition in the same call may contain only a prefix of
+  // the just-delivered request. Never enqueue that fragment as a new job.
+  const prior=live.previous
+  if(prior&&job&&prior.id===job.id&&job.recipient===name&&now-prior.at<15000){
+    const normalize=(s:string)=>s.toLowerCase().replace(/[.,!?]+$/,'').trim()
+    const body=normalize(message)
+    if(body&&normalize(prior.message).startsWith(body)){
+      if(job.phase==='done')return name+' already replied, “'+job.reply+'”'
+      if(job.phase==='unknown')return 'Delivery is uncertain. I did not send a second message.'
+    }
+  }
+  const id=randomUUID()
   live.sending?.()
-  await box.save({version,job:{id:randomUUID(),phase:'queued',message,at:now,recipient:name}})
+  await box.save({version,job:{id,phase:'queued',message,at:now,recipient:name}})
+  live.queued?.({id,message,at:now})
   return 'Queued for '+name+'.'
 }
 
 // Only current press-to-talk transcripts reach this parser. No model output,
 // previous conversation or agent reply can trigger a dispatch.
+type RecentSend = {id:string,message:string,at:number}
 export type LiveTurn = {
+  previous?:RecentSend,queued?:(job:RecentSend)=>void,
   source:'mic', heardId?:string, current:()=>boolean, questionKey?:string, receipt?:()=>void,
   response?:ReplyDraft,clear?:()=>void,choice?:RecipientChoice,sending?:()=>void,
   clarify?:(choice:RecipientChoice,prompt:string)=>void,
@@ -132,7 +147,16 @@ export async function route(transcript:string, box:Mailbox, live?:LiveTurn):Prom
     const response=await voiceAnswer(text,box.events,live,policy?.incoming)
     if(response||!live.current())return response
   }
-  const named=imperative.exec(text)
+  const named=voiceCommand(transcript,!!policy)
+  const requested=policy&&capabilityQuestion(transcript)
+  if(policy&&requested){
+    live?.receipt?.()
+    if(!policy.at)return 'The Observatory directory is unavailable right now.'
+    const name=singleName(policy.roster,requested.toLowerCase())
+    if(!name)return 'I cannot identify that agent in Observatory.'
+    if(!policy.outgoing.includes(name))return 'Sending to '+name+' is disabled in Observatory.'
+    return box.privateRoute?'Yes, I can send a message to '+name+'.':'The private link is offline.'
+  }
   if(policy&&live){
     if(live.source!=='mic'||!live.current())return
     const pending=live.choice
@@ -152,9 +176,9 @@ export async function route(transcript:string, box:Mailbox, live?:LiveTurn):Prom
     }
     if(named){
       const spoken=named[1].toLowerCase()
-      const ordinary=/^(?:me|us|yourself|about|what|when|how|why|where|which|who|if|whether)$/.test(spoken)
-      const status=workInquiry(cmd)&&/^(?:please )?ask (?:w?rath|w?raith|my agent|the agent)\b/.test(cmd)
-      if(!ordinary&&!status){
+      const instruction=named[0].toLowerCase()
+      const status=workInquiry(instruction)&&/^(?:please )?ask (?:w?rath|w?raith|my agent|the agent)\b/.test(instruction)
+      if(!status){
         const body=(named[2]??'').trim().replace(/^to (?=reply\b)/i,'')
         return managedSend(box,live,policy,spoken,body)
       }

@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto'
 import {route,workerAction} from '../lib/wrath.ts'
 import {LiveTurns} from '../lib/live-turn.mjs'
 
-const agents='Alphonse Edward Envy Flask Gluttony Greed Hawkeye Lust Pride Sloth Winry Wrath'.split(' ')
+const agents='Alphonse Edward Envy Flask Gluttony Greed Hawkeye Lust Maes Olivier Pride Roy Sloth Winry Wrath'.split(' ')
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 function setup(){
   const policy={roster:[...agents],outgoing:[...agents],incoming:[],at:Math.floor(Date.now()/1000),quiet:''}
@@ -22,11 +22,11 @@ function setup(){
     const say=async (text,{heard=true,spoken}={})=>{
       const before=lines.length
       turns.input(text,0)
-      turns.tick(2000,false)
+      turns.tick(3100,false)
       await flush()
       if(lines.length>before){
-        turns.output(spoken??lines.at(-1),2100)
-        turns.tick(3300,heard)
+        turns.output(spoken??lines.at(-1),3200)
+        turns.tick(4400,heard)
         return lines.at(-1)
       }
     }
@@ -125,7 +125,7 @@ test('exact command variants and directory updates take effect without redraftin
 
 test('scoped voice dispatch and clarification require a new mic turn with correct playback',async t=>{
   t.mock.timers.enable({apis:['Date'],now:Date.now()})
-  for(const mode of ['direct','unclear','wrong prompt','missing receipt','failed announcement']){
+  for(const mode of ['direct','unclear','wrong prompt','missing receipt','failed announcement','lead-in']){
     const s=setup()
     const socket=new EventEmitter(),sent=[],lines=[]
     const create=()=>Object.assign(socket,{socket:new EventEmitter(),send:msg=>sent.push(msg),close(){}})
@@ -152,10 +152,17 @@ test('scoped voice dispatch and clarification require a new mic turn with correc
         previous=flags&1
         if(mode==='failed announcement')assert.equal(flags&128,0)
       }
-      const direct=mode==='direct'||mode==='failed announcement'
+      const direct=mode==='direct'||mode==='failed announcement'||mode==='lead-in'
+      if(mode==='lead-in')emit('input_transcript.delta','Yeah, ')
       emit('input_transcript.delta',direct?'Tell Envy':'Tell Enby')
       emit('input_transcript.delta',' blue river')
-      step(1800)
+      if(mode==='lead-in'){
+        emit('output_transcript.delta','I cannot message Envy.')
+        emit('output_audio.delta',Buffer.alloc(960*15,12).toString('base64'))
+        for(let i=0;i<90;i++){step();assert.equal(previous,0)}
+        assert.equal(s.writes,0)
+      }
+      step(3100)
       await flush()
       assert.equal(lines[0],direct?'Queued for Envy.':'Did you mean Envy?')
       assert.equal(s.writes,Number(direct))
@@ -168,4 +175,52 @@ test('scoped voice dispatch and clarification require a new mic turn with correc
       if(s.job)assert.equal(s.job.recipient,'Envy')
     }finally{await live.close()}
   }
+})
+
+test('join delayed mic fragments after a conversational lead-in before dispatch',async()=>{
+  const s=setup()
+  s.turns.input('Yeah, tell Roy to reply with Gold',0)
+  s.turns.tick(2000,true)
+  await flush()
+  assert.equal(s.writes,0)
+  s.turns.input('en Bell',2300)
+  s.turns.tick(4000,true)
+  await flush()
+  assert.equal(s.writes,0)
+  s.turns.tick(5400,true)
+  await flush()
+  assert.equal(s.job.recipient,'Roy')
+  assert.equal(s.job.message,'reply with Golden Bell')
+  assert.equal(s.writes,1)
+})
+
+test('a recent repeat or truncated replay in this call reads the reply without a second job',async()=>{
+  const s=setup()
+  await s.say('Tell Roy to reply with Golden Bell.')
+  const {id,message}=s.job
+  await workerAction({op:'claim',id,agents,digest:createHash('sha256').update(message).digest('hex')},s.box)
+  await workerAction({op:'finish',id,reply:'Golden Bell'},s.box)
+  const before=s.writes
+  for(const text of ['Tell Roy to reply with Gold','Yeah, tell Roy to reply with Golden Bell']){
+    assert.match(await s.say(text),/Roy already replied.*Golden Bell/)
+    assert.equal(s.writes,before)
+  }
+  await s.say('OK, tell Roy to reply with Silver Moon.')
+  assert.equal(s.writes,before+1)
+})
+
+test('directory answers access questions without sending, never converts quotes or negatives',async()=>{
+  const s=setup()
+  for(const q of ['Can you message Roy?', 'Why can’t you message Roy?', 'Okay, can you contact Roy?']){
+    assert.equal(await s.say(q),'Yes, I can send a message to Roy.')
+  }
+  for(const text of ['Yeah, tell me about Roy','Yeah, don’t tell Roy hello','I said yeah, tell Roy hello',
+      'Okay, if I tell Roy hello','Yeah, “tell Roy hello”','No, tell Roy hello','Yeah, ask Wrath for an update']){
+    await s.say(text)
+  }
+  assert.equal(s.writes,0)
+  s.policy.outgoing=['Envy']
+  assert.match(await s.say('Can you message Roy?'),/disabled/)
+  assert.match(await s.say('Yeah, tell Roy hello'),/Nothing sent/)
+  assert.equal(s.writes,0)
 })
