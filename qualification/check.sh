@@ -23,7 +23,7 @@ sh scripts/check_gateway.sh
 "$tmp/roster"
 python3 -B -m unittest discover -s constellation
 python3 -B qualification/constellation/verify.py
-PYTHONPATH=scripts python3 -B -m unittest test_wrath
+PYTHONPATH=scripts python3 -B -m unittest test_wrath test_gateway_split
 git apply --check qualification/meter.patch
 python3 -B qualification/staged/check_fixture.py
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror qualification/staged/test_mic_windows.cpp -o "$tmp/windows"

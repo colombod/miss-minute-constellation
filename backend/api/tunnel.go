@@ -117,7 +117,7 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(401)
 			return
 		}
-		frame := append([]byte("memory "+sig+" "), body...)
+		frame := append([]byte("Cmemory "+sig+" "), body...)
 		if len(frame) > 2048 {
 			w.WriteHeader(400)
 			return
@@ -135,7 +135,7 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 		w.Write(reply)
 		return
 	}
-	if _, err = conn.Write(append(body, '\n')); err != nil {
+	if _, err = conn.Write(append(append([]byte{'C'}, body...), '\n')); err != nil {
 		w.WriteHeader(502)
 		return
 	}

@@ -32,7 +32,7 @@ function receive(payload){
 if(remote){
  const headers={authorization:'Bearer '+read('test-a.token').toString().trim(),'x-minute-lab':'1','x-minute-buffer':'adaptive','x-minute-codec':batch?'ima3':'ima1'}
  if(sparse)headers['x-minute-sparse']='1'
- socket=new WebSocket('wss://miss-minute-agent.vercel.app/api/voice',{headers,perMessageDeflate:false})
+ socket=new WebSocket('wss://miss-minute-constellation-agent.vercel.app/api/voice',{headers,perMessageDeflate:false})
  await new Promise((ok,fail)=>{socket.once('open',ok);socket.once('error',fail)})
  socket.on('message',d=>{
    bytes+=d.length

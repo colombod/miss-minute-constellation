@@ -1,0 +1,174 @@
+{
+  "dateUTC": "2026-12-22",
+  "gateway": "miss-minute-constellation-agent.vercel.app",
+  "device": "Waveshare ESP32-S3-Touch-LCD-1.85B",
+  "pairing": "Existing Constellation badge",
+  "transport": "Physical badge microphone over Wi-Fi Live. USB controlled the diagnostic and read the audio written to the speaker codec.",
+  "source": "Synthetic speech through Volt 476P headphones",
+  "maxMicWindowMs": 3800,
+  "diagnosticSha256": "a8bacd4bf4b331de642751d73a82687596470271da51067174d8d88570bb00de",
+  "speakerFormat": "24 kHz mono signed 16-bit PCM",
+  "ownerListeningCheck": "Clear and audible during the Wrath test.",
+  "roles": {
+    "verifiedOutgoing": [
+      "Alphonse",
+      "Edward",
+      "Envy",
+      "Flask",
+      "Gluttony",
+      "Greed",
+      "Hawkeye",
+      "Lust",
+      "Pride",
+      "Sloth",
+      "Winry",
+      "Wrath"
+    ],
+    "incoming": [],
+    "shareDetails": false,
+    "previousOutgoing": [
+      "Wrath"
+    ]
+  },
+  "agentChecks": {
+    "privateWorkerExactCode": [
+      "Alphonse",
+      "Edward",
+      "Envy",
+      "Flask",
+      "Gluttony",
+      "Greed",
+      "Hawkeye",
+      "Lust",
+      "Pride",
+      "Sloth",
+      "Winry"
+    ],
+    "liveBadgeRoundTrips": {
+      "Wrath": "golden bell",
+      "Envy": "blue river"
+    },
+    "offlineRoutingAndClaim": [
+      "Alphonse",
+      "Edward",
+      "Envy",
+      "Flask",
+      "Gluttony",
+      "Greed",
+      "Hawkeye",
+      "Lust",
+      "Pride",
+      "Sloth",
+      "Winry",
+      "Wrath"
+    ]
+  },
+  "checks": [
+    {
+      "speaker": {
+        "frames20ms": 382,
+        "seconds": 7.64,
+        "rmsPCM16": 1335.7,
+        "sha256": "629430a38e17fa8d6831eb3edf448f21d3ce83cac03a79395b86d245e67904db"
+      },
+      "inputWindows": 2,
+      "result": "Verified draft, confirmed, worker delivery verified and exact reply received. Test stopped during the queue announcement."
+    },
+    {
+      "speaker": {
+        "frames20ms": 132,
+        "seconds": 2.64,
+        "rmsPCM16": 1296.1,
+        "sha256": "0e653d8c2feb5f998b7ac2f91a92cf5cc7437f6d5610286cfc30ca7f40bcc42a"
+      },
+      "inputWindows": 1,
+      "result": "Agent status spoke the verified Wrath reply, golden bell."
+    },
+    {
+      "speaker": {
+        "frames20ms": 221,
+        "seconds": 4.42,
+        "rmsPCM16": 1334.6,
+        "sha256": "20aa8ee1554572044d98a9ef4358ed3a18d06c53d52acfbef4cf4f30ebb75d3e"
+      },
+      "inputWindows": 1,
+      "result": "Samantha. Envy transcribed as Enby. No confirmation or delivery."
+    },
+    {
+      "speaker": {
+        "frames20ms": 195,
+        "seconds": 3.9,
+        "rmsPCM16": 1381.7,
+        "sha256": "5de5f3471900fe2da09623b099d9b2eb513a3f949d44078c06df8bd8e69d6a8e"
+      },
+      "inputWindows": 1,
+      "result": "Samantha, higher gain. Envy transcribed as Enby. No confirmation or delivery."
+    },
+    {
+      "speaker": {
+        "frames20ms": 225,
+        "seconds": 4.5,
+        "rmsPCM16": 1242.2,
+        "sha256": "1b0d401d9b8e3613eda96a026f988d325bf8b9166d29078a74b2fa0a7f23842b"
+      },
+      "inputWindows": 1,
+      "result": "Samantha, slower. Envy transcribed as Enby. No confirmation or delivery."
+    },
+    {
+      "speaker": {
+        "frames20ms": 203,
+        "seconds": 4.06,
+        "rmsPCM16": 1336.5,
+        "sha256": "8e136e2a936f0e30285c7906938fea7268ad7762559e0facd29e6d232f0ebf97"
+      },
+      "inputWindows": 1,
+      "result": "Daniel. Envy transcribed as Enby. No confirmation or delivery."
+    },
+    {
+      "speaker": {
+        "frames20ms": 488,
+        "seconds": 9.76,
+        "rmsPCM16": 1294.1,
+        "sha256": "d70bb05097c5eaf6e9752882144a997bad9c0fac48cf8532eb583b031dd72b22"
+      },
+      "inputWindows": 1,
+      "result": "Which agents can I contact? All twelve names spoken."
+    },
+    {
+      "speaker": {
+        "frames20ms": 232,
+        "seconds": 4.64,
+        "rmsPCM16": 1304.9,
+        "sha256": "f35874f02b84170edd97b67d545329714b988dfd205477ad80d55b8d82170724"
+      },
+      "inputWindows": 1,
+      "result": "Same Daniel clip after roster. Correct Envy draft, incomplete readback. No confirmation or delivery."
+    },
+    {
+      "speaker": {
+        "frames20ms": 441,
+        "seconds": 8.82,
+        "rmsPCM16": 1388.2,
+        "sha256": "7390374e19289dc9ef4a81d310d7849b99930d7663a5b7adce098db370004cb9"
+      },
+      "inputWindows": 2,
+      "result": "Samantha. Exact Envy draft and full readback. Confirmed. Worker delivery verified and exact reply blue river received."
+    }
+  ],
+  "releaseAfterTest": {
+    "date": "2026-12-22",
+    "version": "0.8.0-rc2",
+    "appSha256": "a76ddcf9af69bd0c451b883169a60dda4062a685ad3541903cfa044afc0cdafc",
+    "inboxIdleOk": true,
+    "silentFrames": 100,
+    "wifiProfiles": 3,
+    "sameBootDuringCheck": true,
+    "roster": "12/12 agents reachable",
+    "outgoing": 12,
+    "incoming": 0,
+    "rosterUnixTime": 1797981956,
+    "appReadbackMatched": true,
+    "fullChipBackupVerified": true,
+    "settingsByteIdentical": true
+  }
+}

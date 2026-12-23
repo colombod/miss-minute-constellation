@@ -13,7 +13,7 @@ test('a native command reaches only the signed, paired memory channel',async t=>
   const auth='Bearer mma1.miss-minute.'+workspace+'.fixture'
   const ask=(user,respond,caller=auth)=>nativeMemory(caller,workspace,id,user,undefined,respond)
   const answer=await ask('Remember my test flower is violet.',async(url,{body,headers})=>{
-    assert.equal(url,'https://miss-minute-agent.vercel.app/api/tunnel')
+    assert.equal(url,'https://miss-minute-constellation-agent.vercel.app/api/tunnel')
     const cmd=JSON.parse(body)
     assert.equal(cmd.kind,'memory')
     assert.equal(cmd.workspace,workspace)

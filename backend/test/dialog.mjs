@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 const dir=new URL('../../.private/',import.meta.url)
 const read=name=>readFileSync(new URL(name,dir))
 const headers={authorization:'Bearer '+read('test-a.token').toString().trim(),'x-minute-lab':'1','x-minute-buffer':'adaptive'}
-const socket=new WebSocket('wss://miss-minute-agent.vercel.app/api/voice',{headers,perMessageDeflate:false})
+const socket=new WebSocket('wss://miss-minute-constellation-agent.vercel.app/api/voice',{headers,perMessageDeflate:false})
 await new Promise((ok,fail)=>{socket.once('open',ok);socket.once('error',fail)})
 const mic=Buffer.alloc(22*48000),out=Buffer.alloc(mic.length),replies=[]
 for(const [ms,name] of [[700,'count'],[7800,'stop'],[14500,'follow']]){

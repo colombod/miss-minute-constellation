@@ -17,7 +17,7 @@ def bundle():
     session=PRIVATE/('wrath-'+worker.split(b'.')[2].decode()+'.session')
     files={'.private/wrath.token':worker}
     if session.exists():files['.private/import-session']=session.read_bytes()
-    for path in ['scripts/wrath.py','constellation/directory.py','home/miss-minute-wrath.service']:
+    for path in ['scripts/wrath.py','constellation/directory.py','home/miss-minute-constellation.service']:
         files[path]=(ROOT/path).read_bytes()
     out=io.BytesIO()
     with tarfile.open(fileobj=out,mode='w:gz') as archive:
@@ -33,8 +33,13 @@ def main():
     parser.parse_args()
     subprocess.run(SSH+['''set -eu
 umask 077
-mkdir -p "$HOME/.local/share/miss-minute-agent"
-cd "$HOME/.local/share/miss-minute-agent"
+if systemctl --user is-active --quiet miss-minute-wrath.service ||
+   systemctl --user is-enabled --quiet miss-minute-wrath.service; then
+    echo 'Retire the legacy listener before installing the Constellation worker.' >&2
+    exit 1
+fi
+mkdir -p "$HOME/.local/share/miss-minute-constellation-agent"
+cd "$HOME/.local/share/miss-minute-constellation-agent"
 tar -xzf -
 python3 - <<'CHECK'
 from pathlib import Path
@@ -50,11 +55,11 @@ if source.exists():
 CHECK
 python3 -m py_compile scripts/wrath.py
 mkdir -p "$HOME/.config/systemd/user"
-install -m 600 home/miss-minute-wrath.service "$HOME/.config/systemd/user/"
+install -m 600 home/miss-minute-constellation.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
-systemctl --user enable miss-minute-wrath.service
-systemctl --user restart miss-minute-wrath.service
+systemctl --user enable miss-minute-constellation.service
+systemctl --user restart miss-minute-constellation.service
 sleep 2
-systemctl --user is-active miss-minute-wrath.service
+systemctl --user is-active miss-minute-constellation.service
 '''],input=bundle(),check=True)
 if __name__=='__main__':main()

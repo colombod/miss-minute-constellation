@@ -28,7 +28,7 @@ class Gateway:
         headers = {'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'}
         if ack:
             headers['X-Minute-Ack'] = ack
-        with contextlib.closing(http.client.HTTPSConnection('miss-minute-agent.vercel.app', timeout=55)) as conn:
+        with contextlib.closing(http.client.HTTPSConnection('miss-minute-constellation-agent.vercel.app', timeout=55)) as conn:
             conn.request(method, path, json.dumps(body) if body else None, headers)
             res = conn.getresponse()
             if res.status == 429:

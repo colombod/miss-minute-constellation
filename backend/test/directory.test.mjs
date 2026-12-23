@@ -53,11 +53,9 @@ test('discover everyone, edit permission in either direction, never default a bl
   settings.outgoing=['Pride']
   await route('Ask Wrath to check',box,mic)
   assert.equal(state.job,undefined)
-  assert.match(await route('Ask Pride to check',box,mic),/Draft to Pride/)
-  settings.outgoing=[]
-  assert.match(await route('Confirm send',box,mic),/Nothing was sent/)
-  settings.outgoing=['Pride']
-  assert.match(await route('Confirm send',box,mic),/Queued for Pride/)
+  assert.match(await route('Ask Pride to check',box,mic),/Queued for Pride/)
+  assert.equal(state.job.phase,'queued')
+  assert.equal(state.job.recipient,'Pride')
   const {id,message}=state.job
   const claim={op:'claim',id,digest:createHash('sha256').update(message).digest('hex'),agents:['Pride']}
   settings.outgoing=[]

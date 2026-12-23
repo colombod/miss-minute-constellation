@@ -22,7 +22,7 @@ Use short topics and plain spoken values. Say “Remember my X is Y,” “Recal
 | [Memory handler](../constellation/minute_memory.py) | Read and update the pinned Instance's native owner records. Use a single active, selected candidate. Require a verified readback after a write. |
 | [Eve](../eve/agent/agent.ts) | Text reasoning and the scheduled review trigger. Each invocation starts a new session. The gateway still owns tasks, review suggestions and approved speaking defaults. |
 | [Observatory](observatory.md) | Manage identity, roles and configuration, open Talk and inspect or resolve memory records through the linked Instance. |
-| [Worker](../scripts/wrath.py) | Receive tagged Tailscale traffic. Verify the paired memory signature or, separately, claim a confirmed peer job. Memory needs no peer relationship. |
+| [Worker](../scripts/wrath.py) | Receive tagged Tailscale traffic. Verify the paired memory signature or, separately, claim a queued peer job. Memory needs no peer relationship. |
 
 ```mermaid
 flowchart LR
@@ -71,3 +71,16 @@ The paired 1.85B running 0.8.0-rc2 performed three separate, microphone-free USB
 | Talk, “Forget my test flower.” | A new badge session reported no active memory. The reverse archive check also passed. |
 
 All three device loops closed cleanly. The [frame counts and PCM hashes](../qualification/results/constellation/owner-memory.json) identify each run. Both synthetic records were archived afterward. The saved Wi-Fi network was unavailable. These runs verify USB audio, the hosted voice service, the private route and native persistence. They do not establish direct Wi-Fi operation or acoustic microphone quality.
+
+### Badge microphone over Wi-Fi, December 22, 2026
+
+A temporary diagnostic build sent live microphone samples from the 1.85B to the production gateway over the badge’s own Wi-Fi. USB controlled the trials and returned the digital speaker frames. Each call let up to 3.8 seconds of microphone audio through. A nearby audio output played synthetic speech.
+
+| Direction | What we verified |
+| --- | --- |
+| Badge to Talk | “Remember my test planet is Saturn” created an owner record with source **Paired voice badge**. A fresh Talk session recalled **Saturn**. |
+| Talk to badge | Talk saved **zebra** as the test animal. The first spoken question produced a brief acknowledgment without a signed memory lookup. Repeating the same clip at a higher playback level produced a signed lookup and **Zebra** in the speaker frames. |
+
+[All three calls](../qualification/results/constellation/owner-memory-wifi.json) ended cleanly with the boot ID unchanged during each call. Both synthetic records were archived and the gateway confirmed neither was active. The test establishes two-way recall with synthetic speech. It does not measure first-try reliability, speaker loudness or recognition of a live wearer.
+
+After restoring **0.8.0-rc2**, the app readback and protected settings matched the preflight snapshot. The paired badge reconnected to Wi-Fi, passed a silent 100-frame gateway check and reported 12 of 12 agents reachable with one outgoing and zero incoming permissions.

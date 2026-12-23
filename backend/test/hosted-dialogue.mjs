@@ -28,7 +28,7 @@ const prompts=ids.map((k,i)=>{
 })
 if(mode==='--check'){console.log('Five pinned synthetic inputs verified');process.exit(0)}
 const host=readFileSync(join(stage,'host.private'),'utf8').trim()
-assert.match(host,/^miss-minute-agent-[a-z0-9]{9}-wintermute-team\.vercel\.app$/)
+assert.match(host,/^miss-minute-constellation-agent-[a-z0-9]{9}-wintermute-team\.vercel\.app$/)
 const cookie=readFileSync(join(stage,'auth.private'),'utf8').trim()
 if(!/^Cookie: _vercel_jwt=[!-~]+$/.test(cookie))throw Error('Missing deployment grant')
 mkdirSync(out,{mode:0o700})

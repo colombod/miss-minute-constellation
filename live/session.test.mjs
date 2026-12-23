@@ -23,7 +23,7 @@ async function run(t,mode,n,tap=0){
       count=0
       constructor(url,options){
         super()
-        assert.equal(url,'wss://miss-minute-agent.vercel.app/api/voice')
+        assert.equal(url,'wss://miss-minute-constellation-agent.vercel.app/api/voice')
         assert.equal(options.headers.Authorization,'Bearer fixture')
         assert.equal(options.headers['X-Minute-Buffer'],'16')
         assert.equal(options.followRedirects,false)

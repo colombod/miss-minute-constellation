@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-22",
+  "hardware": "1.85B",
+  "diagnosticAppSha256": "a8bacd4bf4b331de642751d73a82687596470271da51067174d8d88570bb00de",
+  "transport": "Badge Wi-Fi to production gateway. USB for control and speaker frame readback.",
+  "input": "Synthetic speech played into physical badge microphone",
+  "maxMicWindowMs": 3800,
+  "output": "24 kHz mono PCM signed 16-bit little-endian speaker frames",
+  "trials": [
+    {
+      "question": "Remember my test planet is Saturn.",
+      "windowUTC": "18:44:58.871",
+      "workerReceiptUTC": "18:45:05",
+      "clipGain": 0.58,
+      "bootUnchangedDuringCall": true,
+      "callEndedCleanly": true,
+      "speakerFrames": 118,
+      "pcmBytes": 113280,
+      "pcmSha256": "36012d42fad6fbcd1ee5a50e6cd5ab5770cc65d4fb33e86c9631c43b629fa40d",
+      "result": "Saved in Constellation. Native badge source and fresh Talk recall of Saturn verified."
+    },
+    {
+      "question": "What is my test animal?",
+      "windowUTC": "18:45:53.263",
+      "workerReceiptUTC": null,
+      "clipGain": 0.58,
+      "bootUnchangedDuringCall": true,
+      "callEndedCleanly": true,
+      "speakerFrames": 28,
+      "pcmBytes": 26880,
+      "pcmSha256": "f184cfe1943ffaf17c3bfa7981eb5a5b9735d32b0c7216eee9d611eaa522d273",
+      "result": "Brief acknowledgment. No signed memory request or verified answer."
+    },
+    {
+      "question": "What is my test animal?",
+      "windowUTC": "18:46:39.174",
+      "workerReceiptUTC": "18:46:44",
+      "clipGain": 0.78,
+      "bootUnchangedDuringCall": true,
+      "callEndedCleanly": true,
+      "speakerFrames": 37,
+      "pcmBytes": 35520,
+      "pcmSha256": "ef4c366edf3bb323ba78542fae7c83cad3c4fafeec257c99d6140f3fb9532a68",
+      "result": "Zebra. Matched the value previously saved through Observatory Talk."
+    }
+  ],
+  "testFactsArchived": true,
+  "checkoutRevision": "54d1bb8",
+  "releaseAfterTest": {
+    "version": "0.8.0-rc2",
+    "sha256": "a76ddcf9af69bd0c451b883169a60dda4062a685ad3541903cfa044afc0cdafc",
+    "appReadbackMatched": true,
+    "settingsMatchedPreflight": true,
+    "paired": true,
+    "wifiReady": true,
+    "silentFrames": 100,
+    "agentsReachable": 12,
+    "agentsTotal": 12,
+    "outgoing": 1,
+    "incoming": 0
+  }
+}

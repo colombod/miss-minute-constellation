@@ -64,7 +64,7 @@ export class LiveTurns {
         const body=normalize(this.draft.message)
         const offset=words.indexOf(body)
         const suffix=words.slice(offset+body.length)
-        this.draft.heard=offset>=0 &&
+        this.draft.heard=this.draft.choice?words===body:offset>=0 &&
           (this.draft.response?suffix.includes('confirmreply'):/confirmsend|confermainvio/.test(suffix))
       }
       if(!t.saved&&t.spoken.trim()){
@@ -80,7 +80,16 @@ export class LiveTurns {
     const current=()=>audible(this.open,generation,this.generation)
     const text=t.text.trim()
     if(!text)return
-    const mic={source:'mic',current,questionKey:t.questionKey,
+    // A recipient answer belongs only to the next uninterrupted mic turn.
+    const choice=this.draft?.heard?this.draft.choice:undefined
+    if(this.draft?.choice)this.draft=undefined
+    const mic={source:'mic',current,questionKey:t.questionKey,choice,
+      sending:()=>{if(current())t.sending=true},
+      clarify:(choice,prompt)=>{
+        if(!current())return
+        this.draft={choice,message:prompt,words:'',heard:false}
+        t.replyDraft=this.draft
+      },
       receipt:()=>{if(current())t.receipt=true},
       heardId:this.draft?.heard?this.draft.id:undefined,
       response:this.draft?.response,

@@ -3,7 +3,7 @@ import {randomUUID,createHmac} from 'node:crypto'
 import assert from 'node:assert/strict'
 const read=n=>readFileSync(new URL('../../.private/'+n,import.meta.url),'utf8').trim()
 const token=read('review-lab.token'),id=token.split('.')[2]
-const base='https://miss-minute-agent.vercel.app/api/'
+const base='https://miss-minute-constellation-agent.vercel.app/api/'
 const headers={authorization:'Bearer '+token,'content-type':'application/json'}
 const post=(path,data)=>fetch(base+path,{headers,method:'POST',body:JSON.stringify(data),redirect:'error'})
 const get=()=>fetch(base+'inbox',{headers,redirect:'error'})

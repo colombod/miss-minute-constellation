@@ -20,7 +20,9 @@ For “Envy asks, which color?”, say **Orange** when the listening bars appear
 
 **Manual reply.** Hold and release the face and say **Tell Envy orange** within two minutes of acknowledged playback. The name must match the sender. If you prefer to check a draft first, say “Reply to Envy, orange.” Wait for the complete readback, then say **Confirm reply** or **Cancel reply**. The [gateway](../docs/architecture.md) meters speech and checks playback. If a delivery receipt is missing, check the original event before retrying.
 
-For new work, say “Ask Envy to review the setup flow.” After the named readback say **Confirm send** or **Cancel**. Check **Agent status**. Only one handoff runs per workspace. New recipients require Wi-Fi Live. The existing one-turn route retains Wrath. Cancellation after pickup cannot stop work. A lost receipt leaves the outcome uncertain. Check the original session before submitting again.
+**New messages on managed Wi-Fi Live.** Say “Tell Envy the setup is ready” or “Ask Envy to review the setup flow.” When the name matches one authorized agent, Miss Minute queues the request immediately. “Queued for Envy” means the gateway accepted the request. Ask **Agent status** for the result.
+
+If the transcript says “Enby”, Miss Minute can ask “Did you mean Envy?” Answer “Yes”, say the correct name, or say “Cancel”. If she asks “Which agent did you mean?”, say the name. The question applies only to your next turn in that call and expires after two minutes. A blocked recipient stays blocked. Only one handoff runs per workspace. Cancellation after pickup cannot stop work. A lost receipt leaves the outcome uncertain. Check the original session before submitting again.
 
 ## Install the Observatory test agent
 
@@ -76,7 +78,7 @@ Store the complete header in Flask's Instance secret store as `minute-events-aut
 ```json
 {
   "name": "miss-minute",
-  "url": "https://miss-minute-agent.vercel.app/api/events",
+  "url": "https://miss-minute-constellation-agent.vercel.app/api/events",
   "header_secrets": {"Authorization": "minute-events-auth"}
 }
 ```
@@ -117,11 +119,11 @@ The existing worker expects a fixed server, account and installation layout. Rev
 
 ### Use an existing Tailscale SSH connection
 
-The default `push` mode sends a confirmed job through the tagged gateway to the private listener. If that path is unavailable, an operator can configure an isolated deployment with `MINUTE_HANDOFF_TRANSPORT=ssh`. This is a separate choice for future jobs. There is no automatic failover or replay of an uncertain delivery.
+The default `push` mode sends a queued job through the tagged gateway to the private listener. If that path is unavailable, an operator can configure an isolated deployment with `MINUTE_HANDOFF_TRANSPORT=ssh`. This is a separate choice for future jobs. There is no automatic failover or replay of an uncertain delivery.
 
 1. Keep the existing worker credential on the pairing host and its matching copy in the private worker directory on the server. Install the same version of [wrath.py](../scripts/wrath.py) on both hosts. Enable the same recipients on the gateway and in the remote worker's login environment. The default is Wrath.
 2. On the pairing host verify the pinned `amplifier-srv-01` Tailscale peer and its existing SSH host key. The forwarder expects the host's MagicDNS name in known_hosts. It refuses to enroll a new key. The server account needs access to its Constellation installations.
-3. Run `python3 -B scripts/wrath.py --forward-once` after confirming a handoff, or schedule that command on the trusted pairing host. It checks the signed worker mailbox once. An empty poll exits without connecting to SSH. Polling incurs gateway and storage requests. The pairing host must be available for delivery in this mode.
+3. Run `python3 -B scripts/wrath.py --forward-once` after queuing a handoff, or schedule that command on the trusted pairing host. It checks the signed worker mailbox once. An empty poll exits without connecting to SSH. Polling incurs gateway and storage requests. The pairing host must be available for delivery in this mode.
 4. Ask **Agent status**. Only a queued message less than ten minutes old can be picked up. While the forwarder is offline the wearer may cancel an unclaimed message. After a successful claim only a terminal answer produces a reply. Investigate uncertain outcomes before issuing new work.
 
 The sender pins the Tailscale identity and SSH host key, passes the envelope only on standard input and disables agent and port forwarding. The receiving worker independently claims the job against the gateway using the ID, text digest and enabled recipients. A repeated envelope cannot restart a claimed job. Ordinary voice and the incoming notification path do not use this forwarder.

@@ -21,7 +21,7 @@ assert.ok(clips&&(!badge||process.env.MINUTE_WRATH_TEST==='confirmed'))
 if(mode==='handoff'&&!badge&&path!=='local')throw Error('Use draft for gateway test')
 // The one-shot live check must never replace active work or blindly
 // confirm whatever speech recognition happened to hear.
-const endpoint='https://miss-minute-agent.vercel.app/api/turn'
+const endpoint='https://miss-minute-constellation-agent.vercel.app/api/turn'
 const authorization='Bearer '+token
 async function mailboxState() {
   const r=await fetch(endpoint+'?handoff=status',{headers:{authorization},redirect:'error',signal:AbortSignal.timeout(6000)})
@@ -70,7 +70,7 @@ if(path==='local'){
   if(path==='workcheck')headers['x-minute-buffer']='adaptive'
   if(path==='buffered')headers['x-minute-buffer']='16'
   if(path==='canary')headers['x-minute-live']='1'
-  socket=new WebSocket('wss://miss-minute-agent.vercel.app/api/voice',{headers,perMessageDeflate:false,handshakeTimeout:15000})
+  socket=new WebSocket('wss://miss-minute-constellation-agent.vercel.app/api/voice',{headers,perMessageDeflate:false,handshakeTimeout:15000})
   await new Promise((ok,fail)=>{socket.once('open',ok);socket.on('error',fail)})
 }
 let checked=false

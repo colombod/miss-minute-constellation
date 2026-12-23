@@ -7,7 +7,7 @@ import {convert} from '../lib/ima.mjs'
 import {setTimeout as delay} from 'node:timers/promises'
 
 const token=readFileSync(new URL('../../.private/test-a.token',import.meta.url),'utf8').trim()
-const url='wss://miss-minute-agent.vercel.app/api/voice'
+const url='wss://miss-minute-constellation-agent.vercel.app/api/voice'
 for(const name of process.argv.slice(2)){
   const read=ext=>readFileSync(new URL('../../.private/duplex-research/fd-'+name+'.'+ext,import.meta.url))
   const audio=read('pcm'),e=read('events')

@@ -1,10 +1,10 @@
 [Unit]
-Description=Miss Minute wrath
+Description=Miss Minute Constellation private worker
 After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/.local/share/miss-minute-agent
+WorkingDirectory=%h/.local/share/miss-minute-constellation-agent
 ExecStart=/usr/bin/python3 -u scripts/wrath.py --tailnet
 Restart=on-failure
 RestartSec=10

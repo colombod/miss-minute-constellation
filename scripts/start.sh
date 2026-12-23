@@ -7,7 +7,7 @@ if [ "${1:-}" = "" ]; then
   exec "$py" scripts/live.py
 fi
 if [ "$1" = "--batch" ]; then
-  exec "$py" scripts/relay.py --origin https://miss-minute-agent.vercel.app
+  exec "$py" scripts/relay.py --origin https://miss-minute-constellation-agent.vercel.app
 fi
 if [ "$1" != "--local" ]; then
   echo 'Usage: scripts/start.sh [--batch|--local]' >&2

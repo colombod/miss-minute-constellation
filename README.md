@@ -24,7 +24,7 @@ Open **Advanced controls → Agents → Miss Minute (test) → Open → Talk**. 
 > **You** — Orange.<br>
 > **Miss Minute** — OK, I passed that on to Envy.
 
-With **Auto mic** enabled, the first answer goes to the agent that asked. Say “Cancel” to leave the question unanswered. With Auto mic off, hold and release the face and say “Tell Envy orange” within two minutes of playback. The acknowledgment means the reply is ready for Envy to collect. A new task like “Ask Envy to review the design” still requires **Confirm send**.
+With **Auto mic** enabled, the first answer goes to the agent that asked. Say “Cancel” to leave the question unanswered. With Auto mic off, hold and release the face and say “Tell Envy orange” within two minutes of playback. The acknowledgment means the reply is ready for Envy to collect. On managed Wi-Fi Live, a clear command like “Tell Envy the design is ready” goes straight to the queue. If Miss Minute asks “Did you mean Envy?”, say “Yes”, give the correct name or say “Cancel”.
 
 [Listen to both replies and inspect Envy’s receipts](docs/direct-replies.md) · [Follow this exchange from microphone to Observatory](docs/architecture.md) · [Set up a publisher](constellation/README.md#enable-agent-initiated-speech)
 
@@ -65,7 +65,7 @@ The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to
 
 | What you want | What to do | What happens next |
 | --- | --- | --- |
-| Ask another agent for help | Say “Ask Envy to review the setup flow.” Check the name and message, then say “Confirm send.” | The worker routes the request to Envy’s bound session. Ask “Agent status” to check the result. |
+| Ask another agent for help | Say “Ask Envy to review the setup flow.” Clarify the name only if asked. | The worker routes the request to Envy’s bound session. Ask “Agent status” to check the result. |
 | Hear a notice | Leave the paired badge idle in Wi-Fi Live mode. | The badge plays the notice and keeps the microphone closed. |
 | Answer a question | Say “Tomorrow morning” during the automatic call or “Tell Flask tomorrow morning” after starting manually. | Flask can retrieve the answer to that question. A reply grants no additional tool permissions. |
 

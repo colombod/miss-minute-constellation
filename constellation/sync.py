@@ -22,7 +22,7 @@ def sync(home, now):
         peers = roster(rows, own, config['instance_id'])
         snapshot['reachable'] = sum(health == 'reachable' for _, health in peers)
     snapshot['at'] = now
-    conn = http.client.HTTPSConnection('miss-minute-agent.vercel.app', timeout=12)
+    conn = http.client.HTTPSConnection('miss-minute-constellation-agent.vercel.app', timeout=12)
     try:
         conn.request('POST', '/api/directory', json.dumps(snapshot),
                      {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})

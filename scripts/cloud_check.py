@@ -3,7 +3,7 @@ import http.client,json,time
 from pathlib import Path
 base=Path('.private')
 def call(token,method='GET',audio=b''):
-    client=http.client.HTTPSConnection('miss-minute-agent.vercel.app',timeout=48)
+    client=http.client.HTTPSConnection('miss-minute-constellation-agent.vercel.app',timeout=48)
     headers={'Authorization':'Bearer '+token,'Content-Type':'application/octet-stream'}
     client.request(method,'/api/turn',audio,headers)
     res=client.getresponse()

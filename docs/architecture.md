@@ -2,7 +2,7 @@
 
 [Start here](../README.md#how-constellation-fits) · [Operator guide](../constellation/README.md) · [Evidence](constellation-results.md)
 
-A conversation can begin at the badge, in Observatory, or with another agent. The gateway owns the badge connection and meters use. The private worker handles native memory and confirmed requests to peers through separate authenticated paths.
+A conversation can begin at the badge, in Observatory, or with another agent. The gateway owns the badge connection and meters use. The private worker handles native memory and requests to authorized peers through separate authenticated paths.
 
 [Responsibility review, Eve decision and memory reconciliation](responsibilities.md)
 
@@ -123,11 +123,14 @@ sequenceDiagram
     participant W as Private worker
     participant A as Named agent
     B->>G: Ask Envy to review the setup
-    G-->>B: Read back recipient and draft
-    B->>G: Confirm send
+    opt Recipient unclear
+        G-->>B: Did you mean Envy?
+        B->>G: Yes, or give the correct name
+    end
+    G->>G: Check the current outgoing permission
     G->>G: Queue one job for this workspace
     alt SSH mode verified with Wrath and Flask
-        F->>G: Request next confirmed job
+        F->>G: Request next queued job
         G-->>F: Return envelope
         F->>F: Verify Tailscale peer and SSH host key
         F->>W: Send envelope over SSH on standard input
@@ -144,7 +147,11 @@ sequenceDiagram
     B->>G: Acknowledge playback
 ```
 
-The [mailbox](../backend/lib/wrath.ts) separates a draft, a queued request, a claim and a finished reply. Only enabled recipients can receive work. The direct route uses Tailscale. The optional [SSH forwarder](../constellation/README.md#use-an-existing-tailscale-ssh-connection) collects confirmed jobs on a trusted host and delivers them to the same worker. The badge needs neither a tailnet identity nor an SSH key.
+The [managed voice route](../backend/lib/wrath.ts) queues an explicit command from a current microphone turn when the transcript names a unique permitted agent. Directory names help transcription. Similar spellings can prompt a question, but can never authorize sending. “Tell me about Envy” is conversational. “Tell Envy the test passed” is a command.
+
+The [live session](../backend/lib/live-turn.mjs) holds an unclear request until the next turn. A “yes” applies only to a single suggested name after the question has played. A different name selects that recipient. Before queuing, the gateway checks the current permissions, the two-minute deadline and the mailbox version. A disconnected session cannot resume a choice from history. The worker checks permissions again at claim time.
+
+The [mailbox](../backend/lib/wrath.ts) distinguishes queued, claimed and finished work. The direct route uses Tailscale. The optional [SSH forwarder](../constellation/README.md#use-an-existing-tailscale-ssh-connection) collects queued jobs on a trusted host and delivers them to the same worker. The badge needs neither a tailnet identity nor an SSH key.
 
 If the worker is down, a request can stay queued while the badge answers ordinary questions. Check **Agent status** before sending again. After pickup, cancellation cannot undo the agent’s work. A lost receipt requires checking the original session.
 

@@ -41,37 +41,135 @@ export function workInquiry(text:string){
     /^(?:how(?:'s| is) wrath|where are we with wrath|what about wrath)$/.test(cmd)
 }
 const draftTime=120000, queueTime=600000
-const fresh=(job:Job,ms:number)=>Date.now()-job.at<ms
+const fresh=(job:{at:number},ms:number)=>Date.now()-job.at<ms
+
+// Only keep a pending recipient on the originating live connection. It has
+// no mailbox entry and cannot be resumed from history or by another caller.
+type RecipientChoice = {message:string, suggestion?:string, at:number, version?:string, jobId?:string}
+
+// Similarity may select a question, never a destination.
+function suggestedName(spoken:string, names:string[]){
+  const near=names.filter(label=>{
+    const name=label.toLowerCase()
+    if((name==='envy'&&spoken==='nv')||(name==='wrath'&&/^(?:rath|wraith)$/.test(spoken)))return true
+    if(spoken.length<3||Math.abs(name.length-spoken.length)>1)return false
+    // A single insertion, deletion or substitution.
+    let i=0
+    while(i<spoken.length&&name[i]===spoken[i])i++
+    return spoken.slice(i+Number(spoken.length>=name.length))===name.slice(i+Number(name.length>=spoken.length))
+  })
+  return near.length===1?near[0]:undefined
+}
+
+const imperative=/^(?:please\s+)?(?:ask|tell|message|send (?:a )?message to|hand off to|chiedi a|di[’']? a|manda un messaggio a)\s+(my agent|the agent|il mio agente|[\p{L}\p{N}_]+)(?=$|[\s,:.!?–—])(?:[\s,:.?!–—]+(.*))?$/isu
+function singleName(names:string[],spoken:string){
+  const matches=names.filter(name=>name.toLowerCase()===spoken)
+  return matches.length===1?matches[0]:undefined
+}
+
+async function managedSend(box:Mailbox,live:LiveTurn,policy:Directory,spoken:string,message:string,choice?:RecipientChoice){
+  if(!live.current()||live.source!=='mic')return
+  live.clear?.()
+  live.receipt?.()
+  if(live.questionKey)return 'Please start a new call for that request. Nothing sent.'
+  if(!policy.at)return 'The Observatory directory is unavailable. Nothing sent.'
+  if(!policy.outgoing.length)return 'No handoffs are enabled right now. Nothing sent.'
+  if(!box.privateRoute)return 'The private link is offline. Nothing sent.'
+  if(!/[\p{L}\p{N}]/u.test(message))return 'Please say the agent name and your message together.'
+  if(message.length>220)return 'Please shorten your message to 220 characters.'
+  const {job,version}=await box.load()
+  if(!live.current())return
+  if(choice&&(!fresh(choice,draftTime)||choice.version!==version||choice.jobId!==job?.id))
+    return 'That request has expired or changed. Nothing sent.'
+  if(job?.phase==='claimed'||job?.phase==='queued'&&fresh(job,queueTime))
+    return (job.recipient??'Wrath')+' already has a request in progress.'
+  const name=singleName(policy.roster,spoken)
+  if(name&&!policy.outgoing.includes(name))return 'You cannot send to '+name+' right now. Nothing sent.'
+  // Do not mistake a second possible addressee for the start of the message.
+  const alternative=/^or\s+(\w+)[\s,:.–—]+(.+)$/is.exec(message)
+  if(alternative&&name){
+    const other=singleName(policy.roster,alternative[1].toLowerCase())
+    if(other&&other!==name&&policy.outgoing.includes(other)){
+      const prompt='Did you mean '+name+' or '+other+'?'
+      live.clarify?.({message:alternative[2].trim(),at:Date.now(),version,jobId:job?.id},prompt)
+      return prompt
+    }
+  }
+  const correction=/^(?:(?:instead|actually|i mean|no|sorry)[, ]+)?(\w+)\b/i.exec(message)
+  if(/^(?:and|or|versus)\b/i.test(message)||
+     (correction&&singleName(policy.roster,correction[1].toLowerCase())&&/^(?:instead|actually|i mean|no|sorry)\b|^\w+[,]/i.test(message))||
+     /\b(?:i mean|make that|rather than)\s+/i.test(message))
+    return 'Please repeat the request with one agent name. Nothing sent.'
+  if(!name){
+    if(choice||policy.roster.some(n=>n.toLowerCase()===spoken))return 'Please repeat the request with one exact agent name. Nothing sent.'
+    const suggestion=suggestedName(spoken,policy.outgoing)
+    const prompt=suggestion?'Did you mean '+suggestion+'?':'Which agent did you mean?'
+    live.clarify?.({message,suggestion,at:Date.now(),version,jobId:job?.id},prompt)
+    return prompt
+  }
+  // One compare-and-swap. A direct command never creates a confirmable draft.
+  const now=Date.now()
+  if(now/1000-policy.at>=150||policy.at>now/1000+10)return 'The Observatory directory is unavailable. Nothing sent.'
+  live.sending?.()
+  await box.save({version,job:{id:randomUUID(),phase:'queued',message,at:now,recipient:name}})
+  return 'Queued for '+name+'.'
+}
 
 // Only current press-to-talk transcripts reach this parser. No model output,
 // previous conversation or agent reply can trigger a dispatch.
 export type LiveTurn = {
   source:'mic', heardId?:string, current:()=>boolean, questionKey?:string, receipt?:()=>void,
-  response?:ReplyDraft,clear?:()=>void,
+  response?:ReplyDraft,clear?:()=>void,choice?:RecipientChoice,sending?:()=>void,
+  clarify?:(choice:RecipientChoice,prompt:string)=>void,
   draft:(id:string,message:string,response?:ReplyDraft)=>void
 }
 export async function route(transcript:string, box:Mailbox, live?:LiveTurn):Promise<string|undefined>{
   const text=transcript.trim().replace(/^(?:hey |hi )?miss minutes?[,!:. ]+/i,'').trim()
   const cmd=text.toLowerCase().replace(/[.,!?:;]+/g,' ').replace(/\s+/g,' ').trim()
   const policy=await box.directory?.()
+  if(box.directory&&!policy)return 'The Observatory directory is unavailable.'
   if(live&&box.events){
     const response=await voiceAnswer(text,box.events,live,policy?.incoming)
     if(response||!live.current())return response
+  }
+  const named=imperative.exec(text)
+  if(policy&&live){
+    if(live.source!=='mic'||!live.current())return
+    const pending=live.choice
+    if(pending){
+      if(/^(?:no|no thanks|cancel|stop|never mind|nevermind)$/.test(cmd)){
+        live.receipt?.()
+        return 'OK, nothing sent.'
+      }
+      const yes=/^(?:yes|yes please|correct|that[’']s right|confirm|confirm send|send it)$/.test(cmd)
+      const answer=cmd.replace(/^(?:yes |no )?/,'').replace(/^(?:i meant |i mean |it[’']s |to )/,'')
+      const recipient=yes?pending.suggestion:singleName(policy.roster,answer)
+      if(recipient)return managedSend(box,live,policy,recipient.toLowerCase(),pending.message,pending)
+      if(yes){
+        live.receipt?.()
+        return 'Please repeat the request with one agent name. Nothing sent.'
+      }
+    }
+    if(named){
+      const spoken=named[1].toLowerCase()
+      const ordinary=/^(?:me|us|yourself|about|what|when|how|why|where|which|who|if|whether)$/.test(spoken)
+      const status=workInquiry(cmd)&&/^(?:please )?ask (?:w?rath|w?raith|my agent|the agent)\b/.test(cmd)
+      if(!ordinary&&!status){
+        const body=(named[2]??'').trim().replace(/^to (?=reply\b)/i,'')
+        return managedSend(box,live,policy,spoken,body)
+      }
+    }
   }
   const recipients=policy?.outgoing.filter(name=>name!=='Wrath')??box.recipients??[]
   if(policy&&/^(?:who|which|list|show|what).*(?:agents|constellation|observatory)/i.test(cmd)&&!/(?:hand ?off|message|send|contact)/i.test(cmd)){
     if(!policy.at)return 'The Observatory directory is unavailable right now.'
     return policy.roster.length?'I see '+policy.roster.join(', ')+'.':'No other agents are registered.'
   }
-  const menu=policy?(policy.outgoing.length?'You can send a confirmed request to '+policy.outgoing.join(', ')+'.':
+  const menu=policy?(policy.outgoing.length?'You can send a request to '+policy.outgoing.join(', ')+'.':
     'No handoffs are enabled right now. Check Miss Minute in Observatory.'):recipients.length?'Available agents are Wrath, '+recipients.join(', ')+'. Say Ask and the agent name.':help
-  const named=/^(?:please\s+)?(?:ask|tell|message|send (?:a )?message to|hand off to|chiedi a|di[’']? a|manda un messaggio a)\s+(my agent|the agent|il mio agente|[A-Za-z][A-Za-z0-9_]{0,47})\b[\s,:.\-–—]*(.+)$/is.exec(text)
-  const ask=named&&(/^(?:wrath|rath|my agent|the agent|il mio agente|flask|envy|winry)$/i.test(named[1])||
-      policy?.roster.some(x=>x.toLowerCase()===named[1].toLowerCase()))?named:null
-  if(policy&&ask){
-    const name=/^(?:rath|my agent|the agent|il mio agente)$/i.test(ask[1])?'Wrath':ask[1]
-    if(!policy.outgoing.some(x=>x.toLowerCase()===name.toLowerCase())||!live)return menu
-  }
+  // Unmanaged installations keep their existing draft/confirmation protocol.
+  const ask=!policy&&named&&named[2]&&/^(?:wrath|rath|my agent|the agent|il mio agente|flask|envy|winry)$/i.test(named[1])?named:null
+  if(policy&&named&&!live&&!workInquiry(text))return menu
   const confirm=/^(?:confirm send|send it|confirm send to (?:w?rath|my agent)|conferma invio|invia il messaggio)$/.test(cmd)
   const cancel=/^(?:cancel|cancel (?:the )?(?:handoff|message|draft)|annulla|annulla il messaggio)$/.test(cmd)
   const target=recipients.find(name=>name.toLowerCase()===ask?.[1].toLowerCase())
@@ -103,9 +201,9 @@ export async function route(transcript:string, box:Mailbox, live?:LiveTurn):Prom
     return 'Draft to '+destination+'. '+message+' Say Confirm send, or Cancel.'
   }
   if(confirm){
+    if(policy)return 'There is no pending recipient question. Nothing sent.'
     if(active||job?.phase==='claimed')return 'That request is already in progress.'
     if(job?.phase!=='draft'||!fresh(job,draftTime))return 'There’s no pending message to send.'
-    if(policy&&!policy.outgoing.includes(who))return 'Recipient unavailable. Nothing was sent.'
     if(live?.response||job.recipient&&(!recipients.includes(job.recipient)||cmd.startsWith('confirm send to ')))
       return 'Recipient mismatch. Nothing was sent.'
     if(!box.privateRoute)return 'The private link to '+who+' is offline. Nothing was sent.'

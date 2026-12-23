@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def fetch(token):
-    c = http.client.HTTPSConnection('miss-minute-agent.vercel.app', timeout=20)
+    c = http.client.HTTPSConnection('miss-minute-constellation-agent.vercel.app', timeout=20)
     try:
         c.request('GET', '/api/usage', headers={'Authorization': 'Bearer '+token})
         r = c.getresponse()

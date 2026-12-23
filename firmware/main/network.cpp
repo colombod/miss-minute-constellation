@@ -21,7 +21,7 @@
 
 namespace net {
 namespace {
-Config current={"","","https://miss-minute-agent.vercel.app",""};
+Config current={"","","https://miss-minute-constellation-agent.vercel.app",""};
 Config pending{},previous{};
 Profiles saved{};
 int64_t started=0;

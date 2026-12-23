@@ -10,7 +10,7 @@ const badge:AuthFn<Request> = async request => {
   if(!scope)return null
   const id=verifyCaller(request.headers.get('authorization'),process.env.MINUTE_EVE_SIGNING_KEY,scope)
   if(!id)return null
-  return {authenticator:'minute',issuer:'miss-minute-agent',principalType:'user',
+  return {authenticator:'minute',issuer:'miss-minute-constellation-agent',principalType:'user',
     principalId:id,subject:id,attributes:{}}
 }
 export default eveChannel({auth:[badge]})

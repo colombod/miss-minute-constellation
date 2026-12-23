@@ -12,6 +12,19 @@ The paired badge works away from home with internet access. Ordinary voice requi
 
 To restart, finish the call, wait for writes to finish, then switch the badge off and on with PWR. See the [board controls and power notes](https://github.com/colombod/miss-minute/blob/459dc51301099f1f4849157ea00111f277db85f8/docs/power.md). Auto mic resets on restart. Check **Agent status** before repeating a pending task.
 
+## Choose the correct pairing
+
+| Product | Gateway | Eve | Saved facts |
+| --- | --- | --- | --- |
+| Constellation | `miss-minute-constellation-agent.vercel.app` | `miss-minute-constellation-eve.vercel.app` | Bound Instance via the private worker |
+| Standalone cloud | `miss-minute-agent.vercel.app` | `miss-minute-eve.vercel.app` | Standalone Eve profile |
+
+Each product has its own badge issuer, service signing key and private stores. Only Constellation connects to private agents. Its [dedicated worker](constellation.md) handles native memory and handoffs. Deploy this checkout only to the Constellation projects. Verify both project links before publishing. Keep the standalone release and its stores together.
+
+A previously paired badge keeps its saved address across firmware updates. To switch products, back up the badge, then use **Phone setup** to set the destination HTTPS gateway and its matching badge token together. Keep tokens private. Verify **Debug → Test Vercel** and check the Constellation roster after a restart. Switching products does not copy memories or pending tasks.
+
+The [December 22 migration record](../qualification/results/constellation/service-separation.json) covers the physical badge, silent connectivity, cross-product credential rejection and synthetic memory checks. Renew the [directory grant](observatory.md) and [profile grant](../constellation/README.md#install-the-observatory-test-agent) separately before expiry. Both default to seven days.
+
 ## Configure services
 
 1. **Gateway.** Build [backend](../backend/) with Node 26 and the Go version in its module file. Retain the paired verifier and private Blob binding. Keep provider credentials and metering on the service. Check [usage](costs.md) before live calls.
@@ -27,7 +40,7 @@ The repository includes installation-specific hosts and bindings. Set up your ow
 2. Create two Vercel projects, one rooted at `eve/` and one at `backend/`. Give the gateway a private Blob store and set `OPENAI_API_KEY` and the same dedicated `MINUTE_EVE_SIGNING_KEY` as service secrets. Keep `.private/` on the pairing machine. Deploy only the corresponding service directory.
 3. Before deploying, replace the Eve origin in the [gateway client](../backend/lib/eve.mjs). Set your gateway host in the [voice lookup](../backend/lib/live.mjs), [tunnel dispatcher](../backend/lib/dispatch.ts), [Eve schedule](../eve/agent/schedules/dream.ts), [ACP client](../constellation/agent.py), [worker](../scripts/wrath.py) and any enabled MCP publisher. Check the [home installer](../scripts/install_home.py), [tunnel](../backend/api/tunnel.go) and worker for site-specific account paths, ports, peer pins and agent bindings. Keep the peer and host-key checks enabled.
 4. Deploy Eve first, then the gateway using its [function configuration](../backend/vercel.json). Check each project's team, private store, protection and destination. Staging may still call a production hostname if a pinned URL was left unchanged. Confirm an unpaired check is rejected before testing with a disposable pairing.
-5. For [agent setup](../constellation/README.md), choose the delivery route explicitly. Native memory and the tagged push route need a scoped `TS_AUTHKEY` on the gateway. The verified SSH route uses `MINUTE_HANDOFF_TRANSPORT=ssh` and a trusted forwarder. Keep the forwarder available for confirmed jobs. Incoming notices and questions use HTTP MCP independently.
+5. For [agent setup](../constellation/README.md), choose the delivery route explicitly. Native memory and the tagged push route need a scoped `TS_AUTHKEY` on the gateway. The verified SSH route uses `MINUTE_HANDOFF_TRANSPORT=ssh` and a trusted forwarder. Keep the forwarder available for queued jobs. Incoming notices and questions use HTTP MCP independently.
 6. On the badge, enter the HTTPS address of your own `.vercel.app` gateway and your badge token under **Phone setup**. Run **Debug → Test Vercel** before a metered conversation. Verify a non-sensitive preference from both clients, then send a test question and check its result with the original publisher.
 
 ## Reproduce the build

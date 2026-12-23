@@ -13,7 +13,7 @@ from backup import PORT, check_port
 
 BASE = Path(__file__).resolve().parents[1]
 LOCAL = 'http://127.0.0.1:8787'
-CLOUD = 'https://miss-minute-agent.vercel.app'
+CLOUD = 'https://miss-minute-constellation-agent.vercel.app'
 MAX_REPLY = 24 * 48000
 
 

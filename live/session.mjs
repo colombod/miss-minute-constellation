@@ -6,7 +6,7 @@ const token=readFileSync(new URL('../.private/'+(diagnostic?'test-b':'badge')+'.
 const lead=16, size=961
 const headers={Authorization:'Bearer '+token,'X-Minute-Buffer':String(lead)}
 if(diagnostic)headers['X-Minute-Lab']='1'
-const socket=new WebSocket('wss://miss-minute-agent.vercel.app/api/voice',{
+const socket=new WebSocket('wss://miss-minute-constellation-agent.vercel.app/api/voice',{
   headers,handshakeTimeout:1750,maxPayload:size,followRedirects:false,perMessageDeflate:false
 })
 const silent=Buffer.alloc(size),end=Buffer.alloc(size)

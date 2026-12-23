@@ -1,0 +1,44 @@
+{
+  "verifiedAt": "2026-12-23T01:41:53+00:00",
+  "standalone": {
+    "services": [
+      "miss-minute-agent.vercel.app",
+      "miss-minute-eve.vercel.app"
+    ],
+    "productionWorkerSettings": [],
+    "removed": [
+      "TS_AUTHKEY",
+      "MINUTE_DIRECTORY"
+    ],
+    "retiredRoutes": {
+      "POST /api/tunnel": 404,
+      "POST /api/wrath with previous worker credential": 404,
+      "GET /api/turn?handoff=status with valid badge": 404,
+      "POST /api/turn?mode=live op route": 400,
+      "POST /api/directory": 404,
+      "POST /api/events": 404
+    },
+    "profile": "Synthetic preference saved before promotion, recalled after both promotions, then forgotten and verified absent.",
+    "gatewayTests": 110,
+    "localEveProcesses": 8
+  },
+  "constellation": {
+    "service": "miss-minute-constellation.service",
+    "handlerSha256": "ff31adfa749fa288852bb7f6cb10021df9caae20f6c20d2e43a50d4969f73e95",
+    "previousServiceRemoved": true,
+    "onlyListenerOnPort": 18443,
+    "standaloneHandlerLoaded": false,
+    "verifiedManagedRoutes": 12,
+    "privateMemoryReadVerified": true,
+    "existingGatewayAndEveDeploymentsUnchanged": true,
+    "gatewayTests": 142,
+    "workerTests": 10
+  },
+  "checks": {
+    "privateStoresWithOneProjectEach": 4,
+    "voiceCheckFramesPerGateway": 100,
+    "crossProductBadgeRejected": true,
+    "ledgerCapPerGatewayUSD": 10
+  },
+  "limits": "No badge firmware change, live speech test or new message to an agent during this migration. Historical deployments and backups were retained."
+}

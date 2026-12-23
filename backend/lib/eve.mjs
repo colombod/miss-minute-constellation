@@ -1,6 +1,6 @@
 import {Client} from './eve-client.mjs'
 import {signCaller} from './eve-auth.mjs'
-export const eveUrl='https://miss-minute-eve.vercel.app'
+export const eveUrl='https://miss-minute-constellation-eve.vercel.app'
 export async function begin(id,message,signal,key=process.env.MINUTE_EVE_SIGNING_KEY){
   // One capability per creation. Only the server-issued ID can become a stream grant.
   let scope='create'

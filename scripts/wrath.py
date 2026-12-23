@@ -1,4 +1,4 @@
-"""Tailnet-only Wrath worker. Verify peer, job and message before opening the bound session."""
+"""Tailnet-only Constellation worker. Verify peer, job and message before opening the bound session."""
 import argparse
 import base64
 import hashlib
@@ -28,7 +28,7 @@ def issue():
         out.write(data+'.'+base64.urlsafe_b64encode(key.sign(data.encode())).decode().rstrip('=')+'\n')
 
 def api(body):
-    client=http.client.HTTPSConnection('miss-minute-agent.vercel.app',timeout=15)
+    client=http.client.HTTPSConnection('miss-minute-constellation-agent.vercel.app',timeout=15)
     try:
         client.request('POST','/api/wrath',json.dumps(body),{'Content-Type':'application/json',
             'Authorization':'Bearer '+TOKEN.read_text().strip()})
@@ -150,6 +150,9 @@ class Bridge(socketserver.StreamRequestHandler):
         try:
             self.connection.settimeout(4)
             if not trusted(*self.client_address):return
+            # The gateway marks Constellation frames before the signed payload.
+            # Reject legacy unprefixed jobs before parsing or contacting the mailbox.
+            if self.rfile.read(1)!=b'C':return
             body=self.rfile.readline(2049)
             if not body.endswith(b'\n') or len(body)>2049:return
             if body.startswith(b'memory '):
@@ -211,7 +214,7 @@ def forward_once():
     subprocess.run(['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
         '-o','ConnectTimeout=8','-o','ClearAllForwardings=yes','-o','ForwardAgent=no',
         '-o','ControlPath=none','-o','HostName='+ip,'-o','HostKeyAlias='+name,SERVER,
-        'cd "$HOME/.local/share/miss-minute-agent" && exec python3 -B scripts/wrath.py --receive-once'],
+        'cd "$HOME/.local/share/miss-minute-constellation-agent" && exec python3 -B scripts/wrath.py --receive-once'],
         input=body,timeout=125,check=True)
 
 def receive_once():

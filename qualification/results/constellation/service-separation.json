@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-22",
+  "version": "0.8.0-rc2",
+  "appSha256": "a76ddcf9af69bd0c451b883169a60dda4062a685ad3541903cfa044afc0cdafc",
+  "silentFrames": 100,
+  "wifiProfiles": 3,
+  "sameBootDuringCheck": true,
+  "roster": "12/12 agents reachable",
+  "outgoing": 1,
+  "incoming": 0,
+  "rosterUnixTime": 1797977891,
+  "backupBytes": 16777216,
+  "fullChipDigestMatched": true,
+  "originalAppRestoredAndReadBack": true,
+  "allNetworkSlotsByteIdentical": true,
+  "standaloneRelease": "0.7.13",
+  "standaloneProfile": "Disposable workspace saved, recalled in a fresh session after a rate-limit retry, forgot and confirmed absent.",
+  "constellationMemory": "Synthetic native record saved, read from both the gateway and Instance, archived and confirmed inactive.",
+  "perGatewayCapUSD": 10,
+  "credentialChecks": "Both gateways rejected anonymous and opposite-product badge credentials. Both rejected the other worker credential.",
+  "spokenAudioTestedAfterSplit": false,
+  "peerMessageSent": false
+}

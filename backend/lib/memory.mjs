@@ -14,7 +14,7 @@ export async function nativeMemory(auth,workspace,id,message,signal,request=fetc
   const body=JSON.stringify({id,kind:'memory',workspace,message,at:Math.floor(Date.now()/1000)})
   const binding=createHmac('sha256',auth.slice(7)).update('miss-minute/native-memory/v1').digest()
   const signature=createHmac('sha256',key).update('miss-minute/wrath/v1\n').update(body).digest('hex')
-  const res=await request('https://miss-minute-agent.vercel.app/api/tunnel',{
+  const res=await request('https://miss-minute-constellation-agent.vercel.app/api/tunnel',{
     method:'POST',headers:{'Content-Type':'application/json','X-Minute-Signature':signature,
       'X-Minute-Memory':createHmac('sha256',binding).update(body).digest('hex')},
     body,redirect:'error',signal})

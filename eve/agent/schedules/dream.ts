@@ -9,7 +9,7 @@ export default defineSchedule({
     if(!key||key.length<40)throw Error('Missing signing key')
     const stamp=String(Date.now())
     const signature=createHmac('sha256',key).update('minute-review-v1/'+stamp+'/all').digest('hex')
-    const res=await fetch('https://miss-minute-agent.vercel.app/api/dream',{
+    const res=await fetch('https://miss-minute-constellation-agent.vercel.app/api/dream',{
       method:'POST',headers:{authorization:'Bearer '+stamp+'.all.'+signature},
       redirect:'error',signal:AbortSignal.timeout(55000)
     })
