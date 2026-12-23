@@ -1,12 +1,53 @@
 """Read the owner’s local Observatory inventory. Never execute endpoint commands."""
+import http.client
+import ipaddress
 import json
+import ssl
+from urllib.parse import urlsplit
 from pathlib import Path
 import re
 import subprocess
 import unicodedata
 
 
+def bound_inventory(root, config):
+    """Read only the enrolled local Observatory. The 0.12 CLI assumes loopback."""
+    url = urlsplit(config['public_url'])
+    address = ipaddress.ip_address(config['bind'])
+    if (config['web_transport'] != 'https' or url.scheme != 'https' or not url.hostname
+            or url.username is not None or url.port != config['port']
+            or url.path not in ('', '/') or url.query or url.fragment or address.is_unspecified):
+        raise ValueError('Unexpected Observatory address')
+    # Verify the hostname and system chain, then match the exact local listener
+    # and leaf certificate before reading the same credential used by the CLI.
+    cert = Path(config['tls_cert']).read_text().partition('-----END CERTIFICATE-----')[0]
+    expected = ssl.PEM_cert_to_DER_cert(cert + '-----END CERTIFICATE-----')
+    client = http.client.HTTPSConnection(url.hostname, url.port, timeout=8,
+                                         context=ssl.create_default_context())
+    try:
+        client.connect()
+        client.auto_open = False
+        if (ipaddress.ip_address(client.sock.getpeername()[0]) != address
+                or client.sock.getpeercert(binary_form=True) != expected):
+            raise ValueError('Observatory listener changed')
+        token = (root / 'secrets/control-token').read_text().strip()
+        client.request('GET', '/api/v1/endpoints', headers={'Authorization': 'Bearer ' + token})
+        response = client.getresponse()
+        if response.status != 200:
+            raise ValueError('Observatory inventory unavailable')
+        return json.load(response)['endpoints']
+    except http.client.HTTPException as error:
+        raise ValueError('Invalid Observatory response') from error
+    finally:
+        client.close()
+
+
 def read(root):
+    path = root / 'config.json'
+    if path.is_file():
+        config = json.loads(path.read_text())
+        if config.get('public_url') and config.get('bind') not in ('127.0.0.1', '::1', 'localhost'):
+            return bound_inventory(root, config)
     result = subprocess.run([root / 'bin/agent-observatory', '--home', root,
                              'api', 'GET', 'endpoints'], check=True, timeout=8,
                             stdin=subprocess.DEVNULL, capture_output=True)

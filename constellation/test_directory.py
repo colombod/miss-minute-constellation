@@ -9,6 +9,39 @@ import sync
 
 
 class Inventory(unittest.TestCase):
+    def test_private_https_observatory(self):
+        with TemporaryDirectory() as work, patch('directory.http.client.HTTPSConnection') as transport:
+            root = Path(work)
+            (root/'secrets').mkdir()
+            (root/'secrets/control-token').write_text('test')
+            cert = root/'cert.pem'
+            cert.write_text('-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----\n')
+            config = dict(public_url='https://local.example:18778', port=18778,
+                          web_transport='https', bind='100.64.0.2', tls_cert=str(cert))
+            (root/'config.json').write_text(json.dumps(config))
+            client = transport.return_value
+            client.sock.getpeername.return_value = ('100.64.0.3', 18778)
+            client.sock.getpeercert.return_value = b'a'
+            with self.assertRaises(ValueError):
+                directory.read(root)
+            client.sock.getpeername.return_value = ('100.64.0.2', 18778)
+            client.sock.getpeercert.return_value = b'b'
+            with self.assertRaises(ValueError):
+                directory.read(root)
+            client.request.assert_not_called()
+            client.sock.getpeercert.return_value = b'a'
+            response = client.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"endpoints":[{"id":"self"}]}'
+            self.assertEqual(directory.read(root), [{'id':'self'}])
+            client.request.assert_called_once_with('GET', '/api/v1/endpoints',
+                                                   headers={'Authorization':'Bearer test'})
+            response.status = 302
+            with self.assertRaises(ValueError):
+                directory.read(root)
+            self.assertEqual(client.request.call_count, 2)
+            self.assertEqual(client.close.call_count, 4)
+
     def test_inventory(self):
         items = [
             dict(id='self', management={'expected_id':'mine'}),
