@@ -87,6 +87,7 @@ struct Inbox {
             if(!ack&&result!=-1)roster.accept(pendingRoster,time(nullptr));
             if(result>0){
                 if(page!=Page::Voice||held||busy.exchange(true))return;
+                wakeDisplay();
                 memcpy(pcm,audio,result*2);
                 const auto before=touches.load();
                 bool heard=play(result)&&!interrupt;

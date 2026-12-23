@@ -2,6 +2,9 @@
 #include <cstdint>
 namespace net {
 bool init();
+void startStation();
+bool canSleep();
+void suspend();
 bool challenge(const char *ssid,uint8_t *proof,bool keep);
 bool known(const char *ssid);
 unsigned count();

@@ -105,6 +105,8 @@ bool play(int n){
     assert(n==18000&&pcm[0]==514&&pcm[n-1]==514&&busy);
     ++played;return true;
 }
+static int displayWakes=0;
+void wakeDisplay(){++displayWakes;}
 #include "../firmware/main/inbox.inc"
 
 int main(){
@@ -119,14 +121,14 @@ int main(){
     inbox.poll();
     pairing="replaced";
     inbox.poll();
-    assert(reads==2&&!played&&!acks);
+    assert(reads==2&&!played&&!acks&&!displayWakes);
     inbox.poll();
     page=Page::Settings;
     inbox.poll();
     assert(!played&&!acks);
     page=Page::Voice;interrupt=true;
     inbox.poll();
-    assert(played==1&&!acks);
+    assert(played==1&&!acks&&displayWakes==1);
     interrupt=false;online=false;clockMs+=121000;
     inbox.poll();
     assert(reads==3);
@@ -142,7 +144,7 @@ int main(){
     assert(played==2&&acks==2&&!inbox.ack);
     clockMs+=1201;
     inbox.poll();inbox.poll();
-    assert(reads==5&&played==2&&acks==2);
+    assert(reads==5&&played==2&&acks==2&&displayWakes==2);
     auto deliver=[](const char *type,bool optIn,bool tap,int response){
         kind=type;autoMic=optIn;clockMs+=50000;
         status=200;
@@ -162,5 +164,6 @@ int main(){
     assert(events==5&&opened==1);
     clockMs+=30001;status=204;inbox.poll();inbox.poll();
     assert(events==6&&opened==1);
+    assert(displayWakes==played);
     puts("Inbox offline, truncated, stale, interrupted and ACK retry cases passed");
 }

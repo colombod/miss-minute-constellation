@@ -7,8 +7,8 @@
 +    return; // Fixture only. No human interaction.
      auto code=lv_event_get_code(e);
      if(code!=LV_EVENT_PRESSED && code!=LV_EVENT_PRESSING && code!=LV_EVENT_RELEASED && code!=LV_EVENT_PRESS_LOST)return;
-     static lv_point_t first;
-@@ -363,260 +364,41 @@
+     bool dark=backgroundPoll.load();
+@@ -363,266 +364,41 @@
      return count;
  }
  void voice(void*){
@@ -16,12 +16,16 @@
 +    busy=false;
      for(;;){
 -        show(Mood::Idle);
+-        if(!backgroundPoll)lastActivity=now();
 -        busy=false;
 -        while(!ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(80))){
 -            net::poll();
 -            if(!timing.armed())timingHold=false;
 -#ifndef MINUTE_DSP_AB
 -            inbox.poll();
+-#if !defined(MINUTE_ACOUSTIC_LAB) && !defined(MINUTE_GATE_D)
+-            sleepIfIdle();
+-#endif
 -#endif
 -            if(page==Page::Phone && (net::has_update()||now()-setupStart>300000)){
 -                if(!busy.exchange(true)){action=Action::Close;break;}
@@ -122,6 +126,7 @@
 -                    message("MMA1 PAIRED %u\n",unsigned(net::pair(cmd+4)));
 -                    memset(cmd,0,sizeof(cmd));
 -                }
+-                if(!strcmp(cmd,"POWER"))message("MMA1 POWER %u %u %u\n",wakeSource,unsigned(backgroundPoll.load()),now()-lastActivity.load());
 -                if(strcmp(cmd,"ING")==0)message("MMA1 READY %08x 1\n",boot);
 -                if(strcmp(cmd,"STATUS")==0)message("MMA1 STATUS %u %u %u\n",unsigned(net::token()!=nullptr),unsigned(net::joined()),page==Page::Phone?unsigned(setupStep.load()):0);
 -                if(strcmp(cmd,"NET")==0)message("MMA1 NET %u %u %u\n",unsigned(net::configured()),unsigned(net::ready()),unsigned(useGateway()));
@@ -217,6 +222,7 @@
 -                }
 -            }
 -        }
+-        wakeDisplay();
 -        const auto cmd=action.exchange(Action::None);
 -        if(cmd==Action::Phone){
 -            show(Mood::Think);page=Page::Voice;

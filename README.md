@@ -6,6 +6,8 @@ Miss Minute is a voice badge for the [**Waveshare ESP32-S3-Touch-LCD-1.85B · SK
 
 Derived from [colombod/miss-minute](https://github.com/colombod/miss-minute). This repository carries the history of [PR #1](https://github.com/colombod/miss-minute/pull/1) through [9f2848d](https://github.com/colombod/miss-minute/commit/9f2848d1d3a7ebde0ac66f26737c6fee8ea6220b), based on [903d3bb](https://github.com/colombod/miss-minute/commit/903d3bb25e015d8c9e49a826cd654f4ce3e00279). The [standalone 0.7.13 release](https://github.com/colombod/miss-minute/releases/tag/v0.7.13) does not include these Constellation features.
 
+In the 0.8.0-rc3 source build, the badge sleeps after five idle minutes. Tap to wake it. Wi-Fi Live keeps [checking the inbox while idle](docs/power.md).
+
 <p align="center">
   <img src="preview/screen.png" width="300" alt="Miss Minute listening, with a Wi-Fi indicator and cream audio bars">
   <br>

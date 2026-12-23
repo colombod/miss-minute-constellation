@@ -1,4 +1,5 @@
 #include "bsp/esp-bsp.h"
+#include "bsp/board.h"
 #include "bsp_board_extra.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_heap_caps.h"
@@ -8,6 +9,10 @@
 #include "esp_random.h"
 #include "esp_rom_crc.h"
 #include "esp_timer.h"
+#include "esp_sleep.h"
+#include "esp_system.h"
+#include "driver/rtc_io.h"
+#include "idle_power.hpp"
 #include "face.hpp"
 #include "network.hpp"
 #include "gateway.hpp"
@@ -97,11 +102,15 @@ uint16_t *pixels;
 int16_t *pcm;
 unsigned boot;
 unsigned now(){return unsigned(esp_timer_get_time()/1000);}
+#include "power.inc"
 void show(Mood m,const char *s=nullptr){
     if(m==Mood::Error && s)gatewayState=s;
     mood=m;level=0;progress=0;
 }
-void redraw(lv_timer_t*){
+void redraw(lv_timer_t*timer){
+    // A short wake gesture may already have ended before LVGL starts.
+    if(timer&&suppressFirstPress&&now()>1500)suppressFirstPress=false;
+    if(timer&&backgroundPoll)return;
     Page mode=page.load();
     static int displayed=0;
     if(mode==Page::Phone){
@@ -175,6 +184,16 @@ void redraw(lv_timer_t*){
 void touch(lv_event_t *e){
     auto code=lv_event_get_code(e);
     if(code!=LV_EVENT_PRESSED && code!=LV_EVENT_PRESSING && code!=LV_EVENT_RELEASED && code!=LV_EVENT_PRESS_LOST)return;
+    bool dark=backgroundPoll.load();
+    wakeDisplay();
+    if(code==LV_EVENT_PRESSED){
+        consumeWakePress=dark||suppressFirstPress;
+        suppressFirstPress=false;
+    }
+    if(consumeWakePress){
+        if(code==LV_EVENT_RELEASED||code==LV_EVENT_PRESS_LOST)consumeWakePress=false;
+        return;
+    }
     static lv_point_t first;
     static unsigned when;
     static bool tracking=false;
@@ -353,6 +372,7 @@ bool play(unsigned n){
 #include "acoustic.inc"
 #endif
 #include "inbox.inc"
+#include "sleep.inc"
 #ifdef MINUTE_GATE_D
 #include "gate_d.inc"
 #endif
@@ -376,12 +396,16 @@ unsigned checkGateway(){
 void voice(void*){
     for(;;){
         show(Mood::Idle);
+        if(!backgroundPoll)lastActivity=now();
         busy=false;
         while(!ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(80))){
             net::poll();
             if(!timing.armed())timingHold=false;
 #ifndef MINUTE_DSP_AB
             inbox.poll();
+#if !defined(MINUTE_ACOUSTIC_LAB) && !defined(MINUTE_GATE_D)
+            sleepIfIdle();
+#endif
 #endif
             if(page==Page::Phone && (net::has_update()||now()-setupStart>300000)){
                 if(!busy.exchange(true)){action=Action::Close;break;}
@@ -452,6 +476,7 @@ void voice(void*){
                     message("MMA1 PAIRED %u\n",unsigned(net::pair(cmd+4)));
                     memset(cmd,0,sizeof(cmd));
                 }
+                if(!strcmp(cmd,"POWER"))message("MMA1 POWER %u %u %u\n",wakeSource,unsigned(backgroundPoll.load()),now()-lastActivity.load());
                 if(strcmp(cmd,"ING")==0)message("MMA1 READY %08x 1\n",boot);
                 if(strcmp(cmd,"STATUS")==0)message("MMA1 STATUS %u %u %u\n",unsigned(net::token()!=nullptr),unsigned(net::joined()),page==Page::Phone?unsigned(setupStep.load()):0);
                 if(strcmp(cmd,"NET")==0)message("MMA1 NET %u %u %u\n",unsigned(net::configured()),unsigned(net::ready()),unsigned(useGateway()));
@@ -547,6 +572,7 @@ void voice(void*){
                 }
             }
         }
+        wakeDisplay();
         const auto cmd=action.exchange(Action::None);
         if(cmd==Action::Phone){
             show(Mood::Think);page=Page::Voice;
@@ -632,6 +658,7 @@ void voice(void*){
 }
 }
 extern "C" void app_main(){
+    restorePower();
     boot=esp_random();
     pixels=static_cast<uint16_t*>(heap_caps_malloc(360*360*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
     pcm=static_cast<int16_t*>(heap_caps_malloc(max_reply*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
@@ -684,8 +711,12 @@ extern "C" void app_main(){
     redraw(nullptr);
     lv_timer_create(redraw,50,nullptr);
     bsp_display_unlock();
-    ESP_ERROR_CHECK(bsp_display_brightness_set(60));
+    ESP_ERROR_CHECK(bsp_display_brightness_set(backgroundPoll?0:60));
     ESP_ERROR_CHECK(bsp_display_show());
+#ifndef MINUTE_DSP_AB
+    // Do not hold LVGL's lock across the radio scan on a timer wake.
+    net::startStation();
+#endif
     usb_serial_jtag_driver_config_t usb={};
     usb.rx_buffer_size=8192;usb.tx_buffer_size=8192;
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));

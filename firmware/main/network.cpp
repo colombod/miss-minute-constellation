@@ -261,13 +261,16 @@ bool init(){
     if(esp_event_handler_register(WIFI_EVENT,WIFI_EVENT_STA_DISCONNECTED,event,nullptr)!=ESP_OK||
        esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,event,nullptr)!=ESP_OK)return false;
     initialized=true;
-    return connect();
+    return true;
 }
+void startStation(){if(initialized)connect();}
+void suspend(){stop_wifi();}
 // Authenticate the badge before releasing a password. Offline enrollment
 // has a separate encryption key and never replaces an existing password.
 static uint8_t challengeBytes[12];
 static char requested[33];
 static int64_t validUntil=0;
+bool canSleep(){return initialized&&!server&&!testing&&esp_timer_get_time()>=validUntil;}
 static bool keepOnly=false;
 static bool derive(const uint8_t *data,size_t len,uint8_t *out){
     return mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),

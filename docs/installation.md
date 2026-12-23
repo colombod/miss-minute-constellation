@@ -4,13 +4,15 @@ Target board · [Waveshare ESP32-S3-Touch-LCD-1.85B, SKU 34554](https://www.wave
 
 ## Start and use
 
+With 0.8.0-rc3, tap the sleeping screen once and wait for the face before holding to talk. Leave **Wi-Fi Live** selected for [periodic inbox delivery](power.md).
+
 On a paired badge, swipe to **Phone setup** if Wi-Fi needs configuring. Scan the Wi-Fi QR, tap once, scan the setup QR and select a 2.4 GHz network. Keep the existing assistant pairing. The badge remembers up to six networks. Use **Debug → Test Vercel** for a silent connectivity check.
 
 Choose **Wi-Fi Live** in Settings. Hold the clock face until the cream bars appear, release and speak. Talk over the reply to interrupt it. Tap during speech to cut playback or while listening to close the microphone. [Try the interruption check](../qualification/Acceptance.md).
 
 The paired badge works away from home with internet access. Ordinary voice requires the gateway and its configured services. Saved facts and named handoffs also need the private worker. A trusted host must stay online if you select SSH forwarding.
 
-To restart, finish the call, wait for writes to finish, then switch the badge off and on with PWR. See the [board controls and power notes](https://github.com/colombod/miss-minute/blob/459dc51301099f1f4849157ea00111f277db85f8/docs/power.md). Auto mic resets on restart. Check **Agent status** before repeating a pending task.
+To restart, finish the call, wait for writes to finish, then switch the badge off and on with PWR. See the [board controls and power notes](power.md). Auto mic resets on restart. Check **Agent status** before repeating a pending task.
 
 ## Choose the correct pairing
 
