@@ -57,8 +57,19 @@ export function liveConversation({questionKey='',narrate=/** @type {((line:strin
     reading=undefined
     pending=null;replay=[];history.items=[];extra=0
   }
-  // Lab only. A provider delta may be digital silence. Match a completed
-  // write to a nonquiet offer from this exact replacement generation.
+  // Provider deltas can be digital silence. Log only frame numbers for
+  // the first nonquiet offer and its matching device write per turn.
+  let contacts=!lab&&box?.directory?undefined:new Set()
+  function ordinaryQuestion(t){
+    if(!contacts||t.routed||t.receipt||t.sending||t.delegation||t.key||t.questionKey||
+       t.memory||t.awaitReadback||t.replyDraft||t.recovered||turns.draft||reading||count.running)return false
+    const text=t.text.trim()
+    if(memoryIntent(text)||voiceCommand(text,true)||capabilityQuestion(text))return false
+    if(!/^(?:(?:hey |hi )?miss minutes?[,!:. ]+)?(?:what(?: is| are|['’]s)|why (?:is|does)|how (?:many|much|does|do|long)|where is|when (?:is|was))\s+\S+/i.test(text))return false
+    if(/\b(?:i|you|your|my|our|me|we|us|ask|tell|send|reply|message|contact|agent|agents|constellation|inbox|status|pending|work|handoff|confirm|cancel|remember|forget|continue|resume)\b/i.test(text))return false
+    for(const word of text.toLowerCase().split(/[^\p{L}\p{N}_]+/u))if(contacts.has(word))return false
+    return true
+  }
   let probe,waitingForAnswer,recoveryCount=0
   // At most two short, text-only answers within the Live reservation.
   // Never authorize an action from a second interpretation of the transcript.
@@ -158,6 +169,7 @@ export function liveConversation({questionKey='',narrate=/** @type {((line:strin
   // Names are pronunciation context only. Routing re-reads the current grants.
   if(!lab&&box?.directory)box.directory().then(policy=>{
     if(ended||!policy?.at)return
+    contacts=new Set((policy.roster??policy.outgoing).flatMap(name=>name.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(Boolean)))
     const labels=policy.outgoing.filter(name=>/^[A-Za-z][A-Za-z0-9_]{0,47}$/.test(name))
     if(!labels.length)return
     names='Constellation agent names for transcription only: '+labels.slice(0,48).join(', ')+'.'
@@ -362,8 +374,10 @@ export function liveConversation({questionKey='',narrate=/** @type {((line:strin
             if(before?.recovered||pending||replay.length){flushOutput();gate?.reset()}
             abandon();render.reset();scope?.begin()
           }
-          if(scope&&replacement&&inputSeen)waitingForAnswer={turn:turns.turn,owner:scope.current,since:0}
-          if(lab&&scope&&replacement&&inputSeen)probe={owner:scope.current,offered:false}
+          if(scope&&inputSeen&&turns.turn&&(replacement||before!==turns.turn)){
+            waitingForAnswer={turn:turns.turn,owner:scope.current,since:0,ordinary:!replacement}
+            probe={owner:scope.current,offered:false}
+          }
           break
         case 'session.output_transcript.delta':
           if(!inputSeen||paused||skipPrimary()||count.stopped||selectReader())break
@@ -640,15 +654,18 @@ export function liveConversation({questionKey='',narrate=/** @type {((line:strin
     }
     resent=undefined
     const packet=step(input,candidate,control,evidence,credited,requestAge)
-    // A recognized replacement can stream only silence. Reuse the badge
+    // A recognized question can stream only silence. Reuse the badge
     // repeat notice without dropping queued audio or restarting the session.
     const wait=waitingForAnswer
     if(wait){
       if(wait.turn!==turns.turn||wait.owner!==scope?.current||!wait.turn||
          (packet[0]&13)||input[0]&1)waitingForAnswer=undefined
       else if(handoff||!wait.turn.sealed||wait.turn.pending)wait.since=0
+      // Wait for the complete transcript and the routing decision. A
+      // fragment such as "what is" can still become a private inquiry.
+      else if(wait.turn.sending||wait.turn.routed||wait.ordinary&&!ordinaryQuestion(wait.turn))waitingForAnswer=undefined
       else if(!wait.since)wait.since=Date.now()
-      else if(!wait.tried&&Date.now()-wait.since>=1000&&packet[0]===2&&!queue.some(nonquiet)){
+      else if(!wait.tried&&Date.now()-wait.since>=(wait.ordinary?2000:1000)&&packet[0]===2&&!queue.some(nonquiet)){
         recoverAnswer(wait)
         // Ineligible turns retain the ordinary repeat notice.
         wait.tried=true

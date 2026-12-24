@@ -59,8 +59,11 @@ async function exercise(answer,dropReceipts=false){
     assert.equal(cuts,1)
     assert.ok(logs.includes('handoff recognized'))
     assert.equal(logs.filter(x=>x==='first audio received').length,2)
-    assert.deepEqual(logs.filter(x=>x.startsWith('answer ')),answer?
-      ['answer nonquiet offered 246','answer write confirmed 246'].slice(0,dropReceipts?1:2):[])
+    // The original count and its replacement must earn independent receipts.
+    const reports=['answer nonquiet offered 1','answer write confirmed 1']
+    if(answer)reports.push('answer nonquiet offered 246')
+    if(answer&&!dropReceipts)reports.push('answer write confirmed 246')
+    assert.deepEqual(logs.filter(x=>x.startsWith('answer ')),reports)
     const expected=answer?Array.from({length:12},(_,i)=>246+i):[]
     assert.deepEqual(submitted,expected)
     assert.deepEqual(received,dropReceipts?[]:expected)

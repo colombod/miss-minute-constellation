@@ -75,6 +75,8 @@ The gateway keeps up to 60 frames (1.2 seconds) of recent microphone audio so th
 
 The [provisional decision](../backend/lib/provisional.mjs) allows 40 audio frames, or 800 ms, for confirmation. Speech or a detector failure selects a fresh upstream Live session. The badge stays connected to the gateway. The gateway ignores old output and waits for recognition before allowing the new answer through. If the provider recognizes a factual question but sends silence, [bounded recovery](../backend/lib/live.mjs) can request a short spoken answer from the recognized text. No additional microphone upload is needed for that request.
 
+On a normal Wi-Fi Live call, a short factual question can also get one recovery attempt if two seconds pass after routing without audible output. This shares the two-attempt limit per call. The gateway excludes routed requests, inbox replies, memory requests and recognized agent names. A late recovery loses to the original voice, a tap or another turn. If recovery fails, the badge can show “Please repeat” while listening. Gateway logs distinguish a provider audio packet, a nonquiet frame offered to the badge and a matching device write. Only the listener can confirm audible playback.
+
 If the window expires quietly, the gateway keeps the original session. It replays the audio after the last credited frame, preserving pauses and the original word membership. A tap or a change of reply cancels an obsolete decision.
 
 ## 4. Resume at the next number

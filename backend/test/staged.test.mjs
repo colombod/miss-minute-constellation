@@ -5,7 +5,7 @@ import {EventEmitter} from 'node:events'
 import {liveConversation} from '../lib/live.mjs'
 import {CountProgress} from '../lib/count-progress.mjs'
 
-function staged(t,send=async()=>({}),numerals=undefined,recover=undefined){
+function staged(t,send=async()=>({}),numerals=undefined,recover=undefined,directory=undefined){
   t.mock.timers.enable({apis:['Date'],now:100000})
   const sockets=[],logs=[],count=new CountProgress()
   function create(){
@@ -14,8 +14,8 @@ function staged(t,send=async()=>({}),numerals=undefined,recover=undefined){
     sockets.push(s)
     return s
   }
-  const live=liveConversation({recover,numerals,adaptive:true,duplex:true,scoped:true,lab:true,count,create,
-    gate:{reset(){},push:pcm=>({pcm,onset:true})},box:{},id:'test',route:async()=>undefined,send,log:x=>logs.push(x)})
+  const live=liveConversation({recover,numerals,adaptive:true,duplex:true,scoped:true,lab:!directory,count,create,
+    gate:{reset(){},push:pcm=>({pcm,onset:true})},box:{directory},id:'test',route:async()=>undefined,send,log:x=>logs.push(x)})
   t.after(()=>live.close())
   const emit=(...args)=>sockets.at(-1).emitDelta(...args)
   const tick=(age=0,evidence=8,sample=1)=>{
@@ -348,4 +348,80 @@ test('an unrelated continuation releases buffered speech after disambiguation',t
   for(let i=0;i<110;i++)audio+=tick()&1
   assert.equal(audio,4)
   assert.ok(!logs.includes('paced readout'))
+})
+
+async function firstQuestion(t,recover,text='What is two plus two?',directory=undefined){
+  const fixture=staged(t,undefined,undefined,recover,directory)
+  const {emit,tick}=fixture
+  emit('input_transcript.delta',text)
+  emit('output_audio.delta',Buffer.alloc(960*6).toString('base64'))
+  for(let i=0;i<210;i++){
+    assert.equal(tick()&1,0)
+    if(i===100)await new Promise(r=>setImmediate(r))
+  }
+  await new Promise(r=>setImmediate(r))
+  return fixture
+}
+
+test('a silent first factual question recovers once and confirms a badge write',async t=>{
+  const calls=[]
+  const {tick,logs,voice}=await firstQuestion(t,async q=>{
+    calls.push(q)
+    return {pcm:Buffer.alloc(960*8,8),turn:{assistant:'Four.'}}
+  })
+  assert.deepEqual(calls,['What is two plus two?'])
+  voice(15)
+  for(let i=0;i<8;i++)assert.ok(tick(i?1:0)&1)
+  for(let i=0;i<320;i++)assert.equal(tick(i?0:1),2)
+  assert.equal(logs.filter(l=>l.startsWith('answer nonquiet offered')).length,1)
+  assert.equal(logs.filter(l=>l.startsWith('answer write confirmed')).length,1)
+})
+
+test('silent first question gives one repeat indication on failure and keeps listening',async t=>{
+  const {tick,emit,voice}=await firstQuestion(t,async()=>{throw Error('offline')})
+  assert.equal(Array.from({length:350},()=>tick()).filter(f=>f===130).length,1)
+  emit('input_transcript.delta','What is three plus four?')
+  voice(10)
+  assert.ok(tick()&1)
+})
+
+test('a delayed answer to the first question cannot talk over a new turn',async t=>{
+  const wait=Promise.withResolvers()
+  const {tick,emit,logs}=await firstQuestion(t,()=>wait.promise)
+  emit('input_transcript.delta','Never mind')
+  wait.resolve(recovered())
+  await new Promise(r=>setImmediate(r))
+  assert.equal(tick(),2)
+  assert.ok(!logs.includes('handoff recovery queued'))
+})
+
+for(const text of ['Yeah, tell Roy what time it is?', 'What is my favorite color?', 'What is the agent status?', 'Stop.']){
+  test('no ordinary speech retry or repeat prompt for '+text,async t=>{
+    let calls=0
+    const {tick}=await firstQuestion(t,async()=>{calls++;return recovered()},text)
+    for(let i=0;i<350;i++)assert.equal(tick(),2)
+    assert.equal(calls,0)
+  })
+}
+
+test('ordinary recovery respects the managed roster and fails closed without it',async t=>{
+  for(const roster of [['Roy Mustang'],null]){
+    await t.test(String(roster),async sub=>{
+      let calls=0
+      const {tick}=await firstQuestion(sub,async()=>{calls++;return recovered()},'Where is Roy?',async()=>roster?{at:1,roster,outgoing:[]}:undefined)
+      for(let i=0;i<250;i++)assert.equal(tick(),2)
+      assert.equal(calls,0)
+    })
+  }
+})
+
+test('the normal voice wins over a pending ordinary recovery',async t=>{
+  const wait=Promise.withResolvers()
+  const {tick,voice,logs}=await firstQuestion(t,()=>wait.promise,'How many days in a week?',async()=>({at:1,roster:['Roy'],outgoing:['Roy']}))
+  assert.ok(logs.includes('handoff recovery started'))
+  voice(10)
+  assert.ok(tick()&1)
+  wait.resolve(recovered())
+  await new Promise(r=>setImmediate(r))
+  assert.ok(!logs.includes('handoff recovery queued'))
 })
