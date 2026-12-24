@@ -1,5 +1,7 @@
 # Manage Miss Minute in Observatory
 
+[Deployment sequence](onboarding.md) · [Managed worker](constellation.md#managed-service-configuration) · [Browser calling](companion.md)
+
 ## Find her and talk
 
 Open the Observatory that owns your Miss Minute registration. On a private tailnet, connect to Tailscale first. Under **Advanced controls → Agents**, search for **Miss Minute (test)**, select **Open → Talk → New conversation**. Choose **Saved conversation** to resume a previous discussion. On the main canvas, a registration without a computer assignment appears under **Other agents**.
@@ -42,6 +44,8 @@ python3 -B constellation/manage.py --observatory "$OBS" --upgrade
 python3 -B constellation/manage.py --observatory "$OBS" --check
 ```
 
+For an already managed Instance use [refresh](onboarding.md#update-an-existing-managed-adapter) instead of repeating the upgrade.
+
 The [upgrade](../constellation/manage.py) verifies the registration, local service URL, trust file, installation ID and ACP binding. It saves the previous backend and configuration under the private Instance home, then updates the existing endpoint with its expected revision. It uses a separate **30-day admin credential** for this one Instance. That credential also permits backend and lifecycle changes. Only enable management for a trusted Observatory owner. Store the credential in Observatory, never in the badge, Vercel, chat, source or backend environment.
 
 If **Configuration** says “This connection can observe,” the registration still has read-only management access. ACP remains separate. For roster lookup alone use `--discover` on an older install. New installs include discovery. Use `--refresh` to update an already managed backend and fill missing settings while retaining current values. A new managed installation has no messaging permissions by default. On an empty Instance only, run `python3 -B constellation/persona.py --observatory "$OBS"` to install the starter profiles, role and inactive relationships. To preserve one existing outgoing peer during the initial transition, append `--outgoing-peer-id` followed by its verified Instance UUID. The installer refuses existing profiles or roles. It removes the legacy lists after native readback. For a populated installation, use the native controls. Review these before connecting a gateway. Check the original ACP and observer expiry separately from the admin expiry.
@@ -78,7 +82,7 @@ worker="$HOME/.local/share/miss-minute-constellation-agent"
 instance="$HOME/.local/share/agent-instance/miss-minute-test"
 overrides="$HOME/.config/systemd/user/miss-minute-constellation.service.d"
 mkdir -p "$worker/constellation" "$overrides"
-uv venv --python /usr/bin/python3 "$worker/.acp-venv"
+test -x "$worker/.acp-venv/bin/python" || uv venv --python /usr/bin/python3 "$worker/.acp-venv"
 uv pip install --python "$worker/.acp-venv/bin/python" -r scripts/requirements-paired.txt
 install -m 600 scripts/wrath.py scripts/paired_acp.py "$worker/scripts/"
 install -m 600 constellation/directory.py "$worker/constellation/"
@@ -86,6 +90,7 @@ install -m 600 constellation/directory.py "$instance/bin/"
 install -m 600 home/paired-agent.conf "$overrides/"
 systemctl --user daemon-reload
 systemctl --user restart miss-minute-constellation.service
+# Once the directory grant and timer units are installed
 systemctl --user start miss-minute-directory.service
 ```
 
@@ -128,8 +133,7 @@ Tool commands and results are recorded locally like other Talk turns. They are
 excluded from Eve context. Avoid secrets in arguments and results. HTTP credentials
 come from Instance. No MCP credential goes to the wearable.
 
-For an existing installation, copy both agent.py and connected_tools.py into bin
-and install the SDK using the backend interpreter, for example
+For an existing managed installation, [refresh the matching adapter files](onboarding.md#update-an-existing-managed-adapter), including `huddles.py`. Install the SDK using the backend interpreter, for example
 `uv pip install --python /usr/bin/python3 --target "$MM/bin/mcp-deps" -r constellation/requirements-mcp.txt`.
 Reconnect the ACP client. No voice gateway redeploy is needed.
 
@@ -190,7 +194,7 @@ its existing paired ACP environment. Run `python3 constellation/enroll_huddles.p
 "$HOME/.local/share/agent-conversations" "$MM"` on the host with the correct
 contact bindings. It checks existing registrations and keeps scoped credentials
 in the host's private secrets directory. Never copy tokens into prompts.
-The Conversations host-wide Companion switch must be enabled by its owner.
+For browser calls, the Conversations owner enables the [host-wide Companion switch](companion.md#enable-browser-calling).
 No external commands are necessary. Start a fresh call to acquire a scoped
 descriptor. Normal Eve conversations continue without one.
 

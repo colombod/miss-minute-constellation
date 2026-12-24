@@ -2,6 +2,8 @@
 
 [Start here](../README.md#how-constellation-fits) · [Operator guide](../constellation/README.md) · [Evidence](constellation-results.md)
 
+[Installation sequence](onboarding.md#installation-sequence) · [Companion troubleshooting](companion.md#locate-a-failure)
+
 ## Start with the microphone
 
 **Miss Minute is the agent. The badge and Companion are two ways to talk to her.** They can reach the same private identity and peers, but they open different voice sessions. A browser response can appear before the Miss Minute backend ever receives a request.
@@ -82,6 +84,7 @@ flowchart TB
     Jobs["/api/wrath and /api/tunnel"]
     Store[("Private Blob · events, jobs, transcripts, budget")]
     Eve["Separate Eve deployment"]
+    Directory["/api/directory"] --> Store
     Voice --> Store
     Inbox --> Store
     Jobs --> Store
@@ -94,12 +97,12 @@ flowchart TB
     Instance -->|ACP over stdio| Agent["miss-minute-eve backend"]
     Instance --> Native[("Profiles, relationships and native memory")]
     Instance --> Sync["Directory publisher"]
-    Sync -->|Expiring policy snapshot| Store
     Agent <--> Native
     Worker <-->|Paired memory calls| Native
     Agent --> Sessions[("Principal-scoped SQLite sessions")]
     Worker["Private worker"] -->|Bound ACP sessions| Peers["Authorized peer Instances"]
   end
+  Sync -->|HTTPS policy snapshot| Directory
   Badge <-->|Paired WSS| Voice
   Badge <-->|Idle poll and playback ACK| Inbox
   Agent <-->|HTTPS and scoped grant| Inbox

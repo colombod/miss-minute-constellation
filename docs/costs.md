@@ -2,6 +2,8 @@
 
 The [gateway ledger](../backend/lib/budget.ts) applies a **$10 shared limit** across workspaces on one gateway. Constellation and standalone each have a separate $10 limit in their own private store. The caps limit spending. They do not add funds to the provider account. Redeploying the gateway or changing the badge does not reset the ledger. A workspace can see its own itemized usage and the remaining shared allowance through the authenticated [usage endpoint](../backend/api/usage.ts). Keep the wearable credential private.
 
+Browser Companion runs through Conversations with its own provider credentials. Its calls are outside the gateway ledger. Check the provider account separately. [Browser setup](companion.md)
+
 ## What a request reserves
 
 | Operation | Reservation |

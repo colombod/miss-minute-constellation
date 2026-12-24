@@ -1,6 +1,8 @@
 # Miss Minute in Constellation
 
-**Constellation development build.** The wearable talks to Vercel over ordinary Wi-Fi. An installed Constellation Instance exposes Miss Minute in Observatory. Both use the same native owner memory after the [memory binding](../docs/responsibilities.md#bind-one-badge-to-one-instance). Private agent work goes through the home worker. The badge can still talk to Eve while that worker is offline.
+**Constellation development build.** The wearable talks to Vercel over ordinary Wi-Fi. An installed Constellation Instance exposes Miss Minute in Observatory. Both use the same native owner memory after the [memory binding](../docs/responsibilities.md#bind-one-badge-to-one-instance). Private agent work goes through the home worker. Ordinary Wi-Fi Live conversation can continue while the worker is offline. Native memory and peer delivery depend on it.
+
+[Start a new installation](../docs/onboarding.md) · [Companion](../docs/companion.md) · [Agent runbook](../AGENTS.md)
 
 [What was tested](../docs/constellation-results.md) · [Private worker](../docs/constellation.md) · [Build and setup](../docs/installation.md)
 
@@ -8,7 +10,7 @@
 
 ## Manage through Observatory
 
-[Open Talk, see every registered peer and edit permissions](../docs/observatory.md). Discovery reads the live local inventory. Use native **Roles & relationships** for managed permissions. The legacy environment lists below apply only to standalone installations. See [component ownership and memory](../docs/responsibilities.md).
+[Open Talk, see every registered peer and edit permissions](../docs/observatory.md). Discovery reads the live local inventory. Use native **Roles & relationships** for managed permissions. The legacy environment lists below belong to earlier unmanaged Constellation installations. Standalone has no private worker. See [component ownership and memory](../docs/responsibilities.md).
 
 ## Wearing the badge
 
@@ -28,36 +30,29 @@ If the transcript says “Enby”, Miss Minute can ask “Did you mean Envy?” 
 
 Use a private Linux account with Python 3.11+, user systemd, an installed [Observatory](https://github.com/microsoft/amplifier-constellation-observatory) and a trusted [Instance](https://github.com/microsoft/amplifier-constellation-instance) binary. Keep the two installations on the same host. The test service binds loopback and pins its installation ID and TLS trust file. Its observer credential is read-only. Its attach credential has ACP scope. Both use Instance's default 30-day lifetime.
 
-On the existing pairing Mac, run from the source root. The [pairing environment](../docs/installation.md#reproduce-the-build) needs the existing private issuer. Choose one mode.
-
-**Isolated test on the 0.7.13 gateway** uses a fresh standalone test workspace. Never supply the physical badge's credential here.
+**Managed Constellation installation.** On the pairing Mac use the existing [pairing environment](../docs/installation.md#reproduce-the-build) and issuer for this workspace. Issue an expiring text credential. The historical name `profile` means reasoning access. It cannot authorize audio, badge playback or peer messages. Native owner memory needs a [separate binding](../docs/responsibilities.md#bind-one-badge-to-one-instance).
 
 ```sh
 umask 077
-.private/tools/bin/python scripts/pair.py observatory-test
-```
-
-**Reasoning access** uses a short-lived credential named `profile` for compatibility. It only permits metered text requests. Native memory uses a separate binding. Keep Observatory access limited to the intended owner. The credential cannot read audio, send handoffs or acknowledge badge messages. It never queues the agent's text for the speaker.
-
-```sh
 .private/tools/bin/python constellation/issue.py profile .private/badge.token .private/observatory-profile.token
 ```
 
-Copy the `constellation/` source and only the selected grant to an owner-only directory on the server over a trusted connection. Keep the issuer, Vercel credentials and wearable token on their original hosts. Set the three paths below for this installation. Omit `--isolated` for the profile grant.
+Transfer the matching source checkout without its private files. Separately transfer only the profile grant to the Linux owner as `$HOME/private/observatory-profile.token` with mode 0600. Keep the issuer and wearable token on the Mac. On Linux set `OBS` to the actual Observatory home and `BIN` to a trusted Instance executable. The following assumes a new installation.
 
 ```sh
-OBS="$HOME/.local/share/agent-observatory/srv01-pilot"
-BIN="$HOME/.local/share/agent-instance/wrath/bin/agent-instance"
-GRANT="$HOME/private/observatory-test.token"
-python3 constellation/install.py --observatory "$OBS" --install --binary "$BIN" --token "$GRANT" --isolated
-python3 constellation/install.py --observatory "$OBS" --verify
+umask 077
+GRANT="$HOME/private/observatory-profile.token"
+python3 -B constellation/install.py --observatory "${OBS:?set Observatory home}" --install --binary "${BIN:?set Instance binary}" --token "$GRANT"
+python3 -B constellation/install.py --observatory "$OBS" --verify
 ```
+
+For disposable tests only, `scripts/pair.py observatory-test` creates a fresh workspace with the current issuer. Transfer its synthetic token instead and supply `--isolated` at installation. Verify the adapter's configured gateway first. Never use the physical badge token for this option.
 
 The installer creates a separate home at `~/.local/share/agent-instance/miss-minute-test`, refuses an existing home or duplicate label, starts a transient user service, then registers and checks **Miss Minute (test)**. After host restart run the same command with `--start` in place of `--verify`. An interrupted installation may leave a partial home. Inspect it before starting a replacement. Preserve the existing registration and state.
 
 For a clean, offline installation check on ARM64 Docker, run `sh qualification/constellation/reproduce.sh` from the repository root. It downloads the two pinned Linux archives with the GitHub CLI and verifies their checksums. Set `MINUTE_DIST` to an existing archive directory for offline reuse. Docker needs the Python 3.13 slim Trixie image. The test starts both real services in a disposable network-isolated container, uses `--standalone` in place of systemd and supplies a test-only grant. It checks registration, identity, ACP and duplicate installation refusal. It never prompts a model.
 
-In Observatory, open the test agent and ask it to remember a unique non-sensitive clock theme. Restart only `miss-minute-test-instance.service`, verify the connection, then ask for the theme in a fresh conversation. With the shared grant ask the paired badge as well. Model turns are metered. The installer and probe make no model calls.
+In Observatory, open the test agent and ask it to remember a unique non-sensitive clock theme. Restart only `miss-minute-test-instance.service`, verify the connection, then ask for the theme in a fresh conversation. After binding owner memory, ask the paired badge as well. Model turns are metered. The installer and probe make no model calls.
 
 If an open conversation reports **needs review** after a connection loss, inspect the uncertain input and its receipt first. Reconcile any action at the destination before resuming the session. Acknowledging an unknown outcome does not prove delivery. The [live results](../docs/constellation-results.md) record an example during a test Instance restart.
 

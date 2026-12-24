@@ -4,7 +4,20 @@ Miss Minute is a voice badge for the [**Waveshare ESP32-S3-Touch-LCD-1.85B · SK
 
 **Development build** · [System architecture](docs/architecture.md) · [Device and service setup](docs/installation.md) · [Connect agents](constellation/README.md) · [Test results](QUALIFICATION.md)
 
-## Which Miss Minute are we testing?
+## Start here
+
+| I want to… | Start with |
+| --- | --- |
+| Use a paired badge or change Wi-Fi | [Wake, talk and reconnect](docs/installation.md#start-and-use) |
+| Choose hardware or deploy on a new fleet | [Requirements and installation sequence](docs/onboarding.md) |
+| Have Amplifier or another agent perform setup | [Operator instructions](AGENTS.md) |
+| Configure peers, memory or tools | [Observatory](docs/observatory.md) · [Owner memory](docs/responsibilities.md#bind-one-badge-to-one-instance) |
+| Start a Huddle from the badge or browser | [Badge commands](docs/observatory.md#conversations-huddles) · [Companion setup](docs/companion.md) |
+| Diagnose missing replies | [Trace a browser call](docs/companion.md#locate-a-failure) · [Check badge delivery](docs/onboarding.md#acceptance) |
+
+**Try it on a configured badge.** Tap to wake, wait for the face, hold until the bars appear and release. Say “Ask Roy Mustang, start a Huddle with Hawkeye about the capital of Spain.” Wait for both answers and ask a follow-up without touching the screen. This needs both peers enrolled and authorized.
+
+## Three ways to use Miss Minute
 
 **The product in this repository is the Constellation badge and the software that connects it to the fleet.** Companion is an additional browser interface supplied by Constellation. A browser call never exercises the badge microphone, firmware, Wi-Fi or speaker.
 
@@ -18,7 +31,14 @@ Miss Minute is a voice badge for the [**Waveshare ESP32-S3-Touch-LCD-1.85B · SK
 
 [Follow the two voice paths and see who owns each part](docs/architecture.md) · [See exactly what passed on each path](docs/voice-verification.md)
 
-Derived from [colombod/miss-minute](https://github.com/colombod/miss-minute). This repository carries the history of [PR #1](https://github.com/colombod/miss-minute/pull/1) through [9f2848d](https://github.com/colombod/miss-minute/commit/9f2848d1d3a7ebde0ac66f26737c6fee8ea6220b), based on [903d3bb](https://github.com/colombod/miss-minute/commit/903d3bb25e015d8c9e49a826cd654f4ce3e00279). The [standalone 0.7.13 release](https://github.com/colombod/miss-minute/releases/tag/v0.7.13) does not include these Constellation features.
+The standalone product has separate deployments, credentials and storage.
+
+<details>
+<summary>Repository history and standalone release</summary>
+
+This project was derived from [colombod/miss-minute](https://github.com/colombod/miss-minute). This repository carries the history of the closed, unmerged standalone [PR #1](https://github.com/colombod/miss-minute/pull/1) through [9f2848d](https://github.com/colombod/miss-minute/commit/9f2848d1d3a7ebde0ac66f26737c6fee8ea6220b), based on [903d3bb](https://github.com/colombod/miss-minute/commit/903d3bb25e015d8c9e49a826cd654f4ce3e00279). The [standalone 0.7.13 release](https://github.com/colombod/miss-minute/releases/tag/v0.7.13) does not include these Constellation features.
+
+</details>
 
 In the 0.8.0-rc6 source build, the badge sleeps after five idle minutes. Tap to wake it. Wi-Fi Live keeps [checking the inbox while idle](docs/power.md).
 
@@ -55,6 +75,25 @@ Hold the clock face until the listening bars appear, release and speak. Say “C
 In the [wearer test](qualification/Acceptance.md), seven was the last number heard. Miss Minute answered “four” and continued from eight through twenty. The answer belongs to its own turn, so it leaves the count in place. [How interruption works](docs/voice-interruption.md)
 
 ## How Constellation fits
+
+```mermaid
+flowchart LR
+  Badge["Wi-Fi badge"] <--> Gateway["Vercel gateway"]
+  Gateway <--> Voice["OpenAI Live"]
+  Gateway <--> Worker["Private worker"]
+  Browser["Browser mic"] <--> Companion["Conversations Companion"]
+  Companion <--> BrowserVoice["OpenAI Live · separate call"]
+  Companion <-->|Delegation| Adapter["Miss Minute Instance adapter"]
+  Talk["Observatory Talk"] <--> Adapter
+  Adapter <-->|General text| Gateway
+  Gateway <-->|Reasoning| Eve["Vercel Eve"]
+  Adapter <--> Memory[("Owner memory")]
+  Worker <--> Memory
+  Adapter <-->|Scoped MCP| Rooms["Conversations Huddles"]
+  Worker <--> Rooms
+  Rooms <-->|Delivery connector| Peers["Roy and Hawkeye"]
+```
+
 
 [Badge and browser diagrams](docs/architecture.md) · [Component ownership](docs/architecture.md#who-supplies-what) · [Test evidence](docs/voice-verification.md)
 
