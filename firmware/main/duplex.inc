@@ -33,6 +33,7 @@ struct Duplex {
     // RX waits. Keep the legacy half-frame peak separate in lab traces.
     int64_t frameStart=0;
     unsigned waited=0,servicePeak=0;
+    unsigned filterUs=0,afeUs=0,analysisUs=0;
 #ifdef MINUTE_DSP_AB
     struct Row {uint32_t wait,feed,residual,bridge,fft,decision,service,elapsed,rx,tx;};
 #ifdef MINUTE_SHADOW
@@ -332,9 +333,13 @@ struct Duplex {
             startup.add(in,i);
             front->residual.add(in,i);
             if(!front->feed(in,[this](auto m){
-                fd::mix(m,front->chunk);
-                return afe->feed(state,m)>0;
+                const auto start=esp_timer_get_time();
+                const bool ok=afe->feed(state,m)>0;
+                afeUs+=unsigned(esp_timer_get_time()-start);
+                return ok;
             }))return false;
+            const auto beforeFetch=esp_timer_get_time();
+            filterUs+=unsigned(beforeFetch-at);
             for(int j=0;j<4;j++){
                 auto *result=afe->fetch_with_delay(state,0);
                 if(!result||result->ret_value==ESP_FAIL||!result->data_size)break;
@@ -343,7 +348,9 @@ struct Duplex {
                 fetched++;
                 stalled=0;
             }
-            peakUs=std::max(peakUs,unsigned(esp_timer_get_time()-at));
+            const auto end=esp_timer_get_time();
+            analysisUs+=unsigned(end-beforeFetch);
+            peakUs=std::max(peakUs,unsigned(end-at));
         }
         if(++stalled>40)return false; // surface a wedged AFE instead of sending permanent silence
 #ifdef MINUTE_DSP_AB
@@ -478,6 +485,7 @@ struct Duplex {
         }
         message("MMA1 FDCPU %u %u %u\n",rxCore,txCore,xPortGetCoreID());
         message("MMA1 FDLOSS %u %u %u\n",rxLost,overflow,txLost);
+        message("MMA1 COST %u %u %u\n",filterUs-afeUs,afeUs,analysisUs);
         message("MMA1 FDRUN %u %u %u\n",received,submitted,servicePeak);
 #ifdef MINUTE_DSP_AB
         message("MMA1 FDHEAP %u %u %u\n",minInternal,minExternal,peakUs);
@@ -518,6 +526,10 @@ bool duplexCall(Gateway *g,unsigned fixture=0,int profile=-1,unsigned deadline=C
 #endif
     bool good=d.start(fixture);
     repeatAt=0;
+    micTick=now();
+    micSound=0;
+    micSlow=false;
+    unsigned windowStart=micTick.load(),windowFrames=0;
     inLive=good&&!fixture;
     if(inLive)show(Mood::Listen);
     const unsigned start=now();
@@ -646,7 +658,19 @@ bool duplexCall(Gateway *g,unsigned fixture=0,int profile=-1,unsigned deadline=C
 #endif
         if(fixture&&seq==fixture)break;
         show(out.seq?Mood::Speak:recovering?Mood::Think:Mood::Listen);
-        level=envelope(out.seq?out.mono:mono,block);
+        if(out.seq)level=envelope(out.mono,block);
+        else{
+            const int energy=envelope(mono,block,2);
+            level=energy;
+            if(energy>=12)micSound=now();
+        }
+        const unsigned tick=now();
+        micTick=tick;
+        if(tick-windowStart>=500){
+            micSlow=fd::behind(seq-windowFrames,tick-windowStart);
+            windowFrames=seq;
+            windowStart=tick;
+        }
     }
     inLive=false;
     if(g)g->abandon=true;

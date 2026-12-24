@@ -5,6 +5,9 @@
 #include "../firmware/main/duplex.hpp"
 
 int main(){
+    static_assert(!fd::behind(25,500)&&!fd::behind(23,505));
+    static_assert(fd::behind(387,28875)&&fd::behind(818,62268));
+    static_assert(!fd::behind(8967,180412));
     {
         fd::LocalMute v;
         for(int i=0;i<12;i++)assert(!v.risingVoice(20,87,345,76,109,409,false,417));
@@ -338,8 +341,8 @@ int main(){
             bool ready=f.feed(in,[&](auto input){
                 ++chunks;
                 for(int i=0;i<chunk;i++){
-                    assert(std::abs(input[3*i]+input[3*i+1]-2*input[3*i+2])<=4);
-                    expected.push_back(input[3*i+2]);
+                    assert(std::abs(input[2*i]-input[2*i+1])<=4);
+                    expected.push_back(input[2*i+1]);
                 }
                 return f.append(expected.data()+expected.size()-chunk,chunk);
             });
@@ -353,10 +356,20 @@ int main(){
         }
         assert(chunks==160000/chunk && f.refPeak==10000 && f.micPeak==10005);
     }
-    int16_t mmr[9]={-32768,-32768,123,32767,32767,456,-10,10,-10};
-    fd::mix(mmr,3);
-    int16_t mr[6]={-32768,123,32767,456,0,-10};
-    assert(!memcmp(mmr,mr,sizeof(mr)));
+    // Independent full-convolution reference, including saturation and wraparound.
+    const int taps[]={-26,-98,169,160,-688,177,1613,-1867,-2554,9812,19375,
+                      9812,-2554,-1867,1613,177,-688,160,169,-98,-26};
+    fd::Filter filter;
+    int16_t samples[21]{};
+    uint32_t filterSeed=7;
+    for(int n=0;n<10000;n++){
+        filterSeed=1664525u*filterSeed+1013904223u;
+        std::move(samples+1,samples+21,samples);
+        samples[20]=n<64?INT16_MAX:n<128?INT16_MIN:int16_t(filterSeed>>16);
+        int total=0;
+        for(int j=0;j<21;j++)total+=samples[j]*taps[j];
+        assert(filter.sample(samples[20])==std::clamp(total/32768,-32768,32767));
+    }
     fd::Output b{3,5,{}};
     b.mono[0]=-32768;b.mono[240]=32767;
     int32_t tx[480];

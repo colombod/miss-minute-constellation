@@ -125,8 +125,8 @@ struct Dial {
         }else smile(184,y+52,43,14,6,0);
         if(hear||talk){
             for(int i=-2;i<=2;++i){
-                int amp=3+std::clamp(f.level,0,100)*(4-std::abs(i))/45;
-                oval(180+8*i,296,2,amp,hear?ivory:ink);
+                int amp=2+std::clamp(f.level,0,100)*(4-std::abs(i))/(hear?23:45);
+                oval(180+10*i,291,3,amp,hear?ivory:ink);
             }
         }
     }

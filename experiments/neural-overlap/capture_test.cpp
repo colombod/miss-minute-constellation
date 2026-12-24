@@ -26,7 +26,7 @@ int main(int argc,char** argv){
     for(unsigned i=0;i<4096;i++){
         for(auto& x:in.tdm)x=i<2?INT16_MIN:i<4?INT16_MAX:static_cast<int16_t>(rnd());
         assert(wire.feed(i,in)==(i&1?Result::ready:Result::pending));
-        assert(original.feed(in,[&](const int16_t *xyz){
+        assert(original.feed(in,[&](const int16_t *mr){
             const auto p=wire.bytes;
             for(int j=0;j<4;j++)assert(p[j]==uint8_t(records>>(8*j)));
             auto check=[&](int j,int v){
@@ -34,8 +34,8 @@ int main(int argc,char** argv){
                 assert(p[5+j*2]==uint8_t(uint16_t(v)>>8));
             };
             for(int j=0;j<320;j++){
-                check(j,(int(xyz[3*j])+xyz[3*j+1])/2);
-                check(j+320,xyz[3*j+2]);
+                check(j,mr[2*j]);
+                check(j+320,mr[2*j+1]);
             }
             records++;
             return true;

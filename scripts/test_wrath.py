@@ -71,6 +71,8 @@ class Tests(unittest.TestCase):
 class RemoteTests(unittest.TestCase):
     def test_paired_voice_body(self):
         from paired_acp import spoken_body
+        self.assertEqual(spoken_body('Roy Mustang', 'Mustang what is the current state?'),
+                         'what is the current state?')
         for title, body in [('Roy Mustang', 'Mustang, reply with ready'),
                             ('Maes Hughes', 'Hughes to reply with ready'),
                             ('Olivier Mira Armstrong', 'Mira Armstrong: reply with ready'),

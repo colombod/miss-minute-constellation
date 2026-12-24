@@ -224,3 +224,18 @@ test('directory answers access questions without sending, never converts quotes 
   assert.match(await s.say('Yeah, tell Roy hello'),/Nothing sent/)
   assert.equal(s.writes,0)
 })
+
+test('a full-name state inquiry queues Roy once and preserves the body for the paired worker',async()=>{
+  const s=setup()
+  s.turns.input('Ask Roy',0)
+  s.turns.input(' Mustang',650)
+  s.turns.input(' what is the current state?',1300)
+  s.turns.tick(4400,false)
+  await flush()
+  assert.equal(s.writes,1)
+  assert.equal(s.job.recipient,'Roy')
+  assert.equal(s.job.message,'Mustang what is the current state?')
+  const claim={op:'claim',id:s.job.id,agents,digest:createHash('sha256').update(s.job.message).digest('hex')}
+  assert.equal((await workerAction(claim,s.box)).recipient,'Roy')
+  assert.equal(await workerAction(claim,s.box),null)
+})

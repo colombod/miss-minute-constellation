@@ -7,6 +7,10 @@
 
 namespace fd {
 constexpr int frame=240, samples=320, maxChunk=1024;
+// One uplink frame per 20 ms. Allow scheduling jitter in each half-second window.
+constexpr bool behind(unsigned frames,unsigned elapsedMs){
+    return frames*20u*4u<elapsedMs*3u;
+}
 struct Capture { int16_t tdm[frame*4]; };
 struct Output { unsigned epoch,seq; int16_t mono[frame*2]; unsigned response=0; };
 struct Receipt { unsigned epoch,seq; };
@@ -25,15 +29,21 @@ inline bool render(const Output &out,unsigned epoch,int half,bool duck,int32_t *
 // Same 21-tap low-pass filter and fractional phase for mic and reference.
 // Hamming windowed sinc, cutoff 7080 Hz at 24 kHz. Keep history across DMA.
 struct Filter {
+    // Pair the symmetric taps without duplicating the sample history.
     int16_t history[21]{};
     int pos=0;
     int sample(int16_t input){
-        static constexpr int weights[21]={-26,-98,169,160,-688,177,1613,-1867,-2554,9812,
-            19375,9812,-2554,-1867,1613,177,-688,160,169,-98,-26};
+        static constexpr int weights[]={-26,-98,169,160,-688,177,1613,-1867,-2554,9812,19375};
         history[pos]=input;
-        pos=(pos+1)%21;
-        int sum=0;
-        for(int i=0;i<21;i++)sum+=weights[i]*history[(pos+i)%21];
+        int right=pos;
+        if(++pos==21)pos=0;
+        int left=pos,sum=0;
+        for(int i=0;i<10;i++){
+            sum+=weights[i]*(int(history[left])+history[right]);
+            if(++left==21)left=0;
+            if(--right<0)right=20;
+        }
+        sum+=weights[10]*history[left];
         return std::clamp(sum/32768,-32768,32767);
     }
 };
@@ -185,14 +195,6 @@ struct Residual {
     }
 };
 
-// MMR input and asynchronous mono output have distinct block sizes.
-// Feed exactly the negotiated number of triples. Fetch never waits for TX.
-inline void mix(int16_t *mmr,int count){
-    for(int i=0;i<count;i++){
-        mmr[2*i]=(int(mmr[3*i])+mmr[3*i+1])/2;
-        mmr[2*i+1]=mmr[3*i+2];
-    }
-}
 // Match the approximate 100 ms AFE latency. The selected frame must
 // already have 40 ms of quiet reference before it, and quiet since.
 struct Near {
@@ -227,7 +229,7 @@ struct Front {
     Residual residual;
     Spectrum spectrum;
     static constexpr int capacity=4096;
-    alignas(16) int16_t input[3*maxChunk]{};
+    alignas(16) int16_t input[2*maxChunk]{};
     int16_t fifo[capacity]{};
     Filter filters[3];
     int chunk=0,used=0,read=0,write=0,available=0,prior=0;
@@ -252,7 +254,11 @@ struct Front {
                 }
             }
             for(int j:{0,2}){
-                for(int c=0;c<3;c++)input[3*used+c]=(2*filtered[c][j]+filtered[c][1])/3;
+                // The AFE consumes mic + reference. Round each filtered
+                // channel before averaging to preserve the original samples.
+                auto resample=[&](int c){return (2*filtered[c][j]+filtered[c][1])/3;};
+                input[2*used]=(resample(0)+resample(1))/2;
+                input[2*used+1]=resample(2);
                 if(++used==chunk){
                     if(!process(input))return false;
                     used=0;

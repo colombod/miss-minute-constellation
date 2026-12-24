@@ -2,7 +2,7 @@
 
 ## Sleep and inbox delivery
 
-Firmware 0.8.0-rc3 puts the ESP32-S3 into deep sleep after about five minutes of inactivity. Calls, setup, playback, active requests and unacknowledged deliveries can keep it awake. A check due in the next few seconds can also delay sleep.
+Firmware 0.8.0-rc5 puts the ESP32-S3 into deep sleep after about five minutes of inactivity. Calls, setup, playback, active requests and unacknowledged deliveries can keep it awake. A check due in the next few seconds can also delay sleep.
 
 Tap the screen to wake the badge. Wait for the face and the Wi-Fi indicator, then hold and release as usual to talk. The wake tap does not start recording. Auto mic returns to off after a deep-sleep restart. Existing sender permissions and quiet hours still apply.
 

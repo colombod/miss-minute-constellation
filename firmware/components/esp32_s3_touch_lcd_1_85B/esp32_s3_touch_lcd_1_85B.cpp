@@ -1327,6 +1327,8 @@ lv_display_t *bsp_display_start(void)
 {
     bsp_display_cfg_t cfg = {};
     cfg.lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    // Face redraws may yield to the voice coordinator (5) and TLS (4).
+    cfg.lv_adapter_cfg.task_priority = 3;
     cfg.buffer_size = BSP_LCD_H_RES * CONFIG_BSP_LCD_BUFFER_HEIGHT;
     cfg.double_buffer = true;
     cfg.flags.buff_spiram = false;
