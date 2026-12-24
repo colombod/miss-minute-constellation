@@ -2,13 +2,71 @@
 
 [Start here](../README.md#how-constellation-fits) · [Operator guide](../constellation/README.md) · [Evidence](constellation-results.md)
 
-A conversation can begin at the badge, in Observatory, or with another agent. The gateway owns the badge connection and meters use. The private worker handles native memory and requests to authorized peers through separate authenticated paths.
+## Start with the microphone
 
-[Responsibility review, Eve decision and memory reconciliation](responsibilities.md)
+**Miss Minute is the agent. The badge and Companion are two ways to talk to her.** They can reach the same private identity and peers, but they open different voice sessions. A browser response can appear before the Miss Minute backend ever receives a request.
 
-## What makes Miss Minute a Constellation agent
+[Current test results and failure points](voice-verification.md) · [Operating instructions](observatory.md#conversations-huddles)
 
-In Observatory, open **Miss Minute (test)** to start or resume a conversation. The registered identity belongs to a Constellation Instance on the private host. It presents Miss Minute’s Agent Client Protocol (ACP) backend to Observatory. The ESP32 is a second interface to that assistant. Vercel supplies the hosted voice and reasoning services. The badge can reach them from ordinary Wi-Fi without a private route home.
+### Path A — the product we build here
+
+You hold the badge. Its firmware captures sound and plays the answer. Vercel hosts two separate services for this project. The **gateway** handles the badge connection, metering, pairing, inbox and routing. **Eve** handles reasoning when invoked. A live voice turn or a peer message can bypass Eve entirely.
+
+```mermaid
+flowchart LR
+  B["Physical badge"] <-->|Wi-Fi audio| G["Project gateway on Vercel"]
+  G <-->|Live conversation| L["OpenAI Live"]
+  G <-->|Optional reasoning| E["Project Eve deployment"]
+  G <-->|Claimed peer job and reply| W["Project worker on private host"]
+  W <-->|Direct message| P["Authorized peer session"]
+  W <-->|Explicit Huddle| H["Constellation Conversations"]
+  H <-->|Project delivery connector| P
+```
+
+For **“Tell Hawkeye, huddle about …”**, the authenticated job binds the peer and request. The worker opens a room, checks Hawkeye's posted reply and saves a matching outcome. The gateway can speak it in the same call or retain it for the inbox. This path does not open a Companion browser call or require its voice credential.
+
+### Path B — the upstream browser experience
+
+You click **Call Miss Minute** in Companion. Constellation Conversations owns the browser call and uses the host's OpenAI credential. The live model may speak directly. Only delegated requests enter the Miss Minute Instance. Browser voice usage is outside the badge ledger. A delegated Eve request still goes through our metered gateway.
+
+```mermaid
+flowchart TB
+  Browser["Browser microphone and speaker"] <--> C["Constellation Companion"]
+  C <-->|Native voice call| Live["OpenAI Live"]
+  C <-->|Delegated request and result| I["Constellation Instance"]
+  I <--> A["This project's Miss Minute adapter"]
+  A <-->|General reasoning| E["Vercel gateway and Eve"]
+  A <-->|Call-scoped MCP tools| H["Conversations Huddle"]
+  H <-->|Project connector| P["Roy and Hawkeye via existing ACP sessions"]
+  H -->|Targeted peer continuation| A
+  H -->|Outcome tied to original request| C
+```
+
+For **“Huddle with Roy and Hawk Eye about …”**, Companion must delegate the speech and provide a call-scoped tool connection. Our adapter extracts current human speech, resolves the roster and requests a room and post. Conversations validates the original delegation and audience. The connector checks each relationship and asks each existing peer session. The adapter verifies targeted replies against the room before posting progress to the original conversation. The browser must still present the result. A chat bubble saying “I can't” or “I did it” proves none of those later steps.
+
+### Who supplies what?
+
+| Component | Maintained by | Responsibility and evidence |
+| --- | --- | --- |
+| [Firmware](../firmware/main/main.cpp), [gateway](../backend/lib/live.mjs), [Eve agent](../eve/agent/instructions.md) | This repository, deployed on the device and Vercel | Device audio, badge session and hosted reasoning. OpenAI supplies models. |
+| [Miss Minute adapter](../constellation/agent.py) and [MCP client](../constellation/connected_tools.py) | This repository, installed on the private server | ACP means Agent Client Protocol. The adapter called `miss-minute-eve` is Python code. It can call the separate hosted Eve agent, handle native memory or invoke tools locally. |
+| [Huddle routing](../constellation/huddles.py), [delivery](../scripts/huddle_delivery.py), [worker](../scripts/wrath.py) | This repository | Parse the supported requests, check permissions and receipts, route to peers and return their reports. The historical filename does not mean Wrath is the destination. |
+| [Instance](https://github.com/microsoft/amplifier-constellation-instance), Observatory | Amplifier Constellation | Identity, native owner memory, relationships, configuration, permissions and session access. Observatory Talk is a text client. |
+| [Conversations and Companion](https://github.com/microsoft/amplifier-constellation-conversations), [Huddles](https://github.com/microsoft/amplifier-constellation-conversations/blob/main/docs/huddles.md) | Amplifier Constellation | Browser voice, delegation, call-scoped Model Context Protocol (MCP) tools, rooms, membership, origin checks and return receipts. |
+| [Vigil](https://github.com/bkrabach/amplifier-constellation-vigil) | Upstream peer runtime | Roy and Hawkeye use Vigil. Miss Minute keeps her own adapter. Peer capabilities and approvals remain with the receiving agents. |
+
+### What can be changed independently?
+
+- **Remove Companion voice** and browser calling stops. Direct badge calls and ordinary peer messages have independent routes. Badge Huddles still need the Conversations room service.
+- **Remove the Vercel gateway** and badge Wi-Fi Live, inbox delivery and the adapter's hosted reasoning path stop. Companion can still establish its own voice call.
+- **Remove Eve** and general reasoning routed to Eve fails. Huddle routing itself is implemented in Python. A Huddle test cannot establish that Eve works.
+- **Remove the private worker** and ordinary badge speech can continue, while private badge memory and peer jobs lose their route.
+
+The paired badge and Observatory can access the same native owner facts. Their histories, browser call records, Huddle transcripts and gateway spending ledger remain separate. Neither a Huddle nor an ACP reply grants background execution. Unified and Work Relay are outside these tested paths. The standalone Miss Minute product has its own deployment and is outside this assessment.
+
+## Detailed badge and Observatory wiring
+
+This diagram expands Path A and the text interface. See Path B above for browser voice.
 
 ```mermaid
 flowchart TB

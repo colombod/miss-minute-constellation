@@ -1,5 +1,7 @@
 # Who owns Miss Minute?
 
+[Current badge and Companion results](voice-verification.md) · [Which component handles this request?](architecture.md)
+
 [System diagram](architecture.md) · [Observatory controls](observatory.md) · [Voice and interruption](voice-interruption.md)
 
 **Constellation owns saved personal facts.** A request in Talk and a request from the paired badge reach the same native owner records. Eve handles reasoning. Its deployed agent has no profile memory slot. There is no background synchronization of personal facts.

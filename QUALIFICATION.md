@@ -1,5 +1,7 @@
 # Miss Minute qualification
 
+[Current badge and Companion results](docs/voice-verification.md) · [Which component handles this request?](docs/architecture.md)
+
 | Scope | Result and evidence |
 | --- | --- |
 | Wearer interruption | [Passed once on a physical badge](qualification/Acceptance.md). The wearer heard seven, interrupted, heard four and resumed at eight through twenty. |

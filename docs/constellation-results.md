@@ -1,5 +1,7 @@
 # Constellation review evidence
 
+[Current badge and Companion results](voice-verification.md) · [Which component handles this request?](architecture.md)
+
 These are the inherited [review branch](https://github.com/colombod/miss-minute/pull/1) results. They cover the earlier two-step answer flow. See the [current architecture](architecture.md) and [two direct replies](direct-replies.md) for the current behavior.
 
 [Operator guide and architecture](../constellation/README.md) · [Wearer test](../qualification/Acceptance.md) · [Sanitized records](../qualification/results/constellation/)

@@ -4,6 +4,20 @@ Miss Minute is a voice badge for the [**Waveshare ESP32-S3-Touch-LCD-1.85B · SK
 
 **Development build** · [System architecture](docs/architecture.md) · [Device and service setup](docs/installation.md) · [Connect agents](constellation/README.md) · [Test results](QUALIFICATION.md)
 
+## Which Miss Minute are we testing?
+
+**The product in this repository is the Constellation badge and the software that connects it to the fleet.** Companion is an additional browser interface supplied by Constellation. A browser call never exercises the badge microphone, firmware, Wi-Fi or speaker.
+
+| Where you start | Who handles speech | What this project contributes |
+| --- | --- | --- |
+| Hold the physical badge | Badge firmware and the Vercel gateway use OpenAI Live | Device, voice session, pairing, private worker, inbox and speaker receipts |
+| Call Miss Minute in a browser | Constellation Conversations runs Companion with its own OpenAI connection | Miss Minute’s adapter handles requests delegated by Companion and coordinates peers |
+| Type in Observatory Talk | Text only | The same adapter routes memory, directory and tool requests locally and general questions to Eve |
+
+**Why keep Vercel?** Two separate services run there. The gateway connects the wearable. Eve handles delegated reasoning. A Huddle can finish without invoking Eve. Removing the gateway would break badge Wi-Fi Live even if browser calls still worked.
+
+[Follow the two voice paths and see who owns each part](docs/architecture.md) · [See exactly what passed on each path](docs/voice-verification.md)
+
 Derived from [colombod/miss-minute](https://github.com/colombod/miss-minute). This repository carries the history of [PR #1](https://github.com/colombod/miss-minute/pull/1) through [9f2848d](https://github.com/colombod/miss-minute/commit/9f2848d1d3a7ebde0ac66f26737c6fee8ea6220b), based on [903d3bb](https://github.com/colombod/miss-minute/commit/903d3bb25e015d8c9e49a826cd654f4ce3e00279). The [standalone 0.7.13 release](https://github.com/colombod/miss-minute/releases/tag/v0.7.13) does not include these Constellation features.
 
 In the 0.8.0-rc6 source build, the badge sleeps after five idle minutes. Tap to wake it. Wi-Fi Live keeps [checking the inbox while idle](docs/power.md).
@@ -42,30 +56,7 @@ In the [wearer test](qualification/Acceptance.md), seven was the last number hea
 
 ## How Constellation fits
 
-```mermaid
-flowchart LR
-  subgraph Cloud[Vercel]
-    G[Metered voice gateway]
-    E[Eve reasoning]
-    Q[Event queue]
-    G <-->|Signed request and stream| E
-    G <--> Q
-  end
-  B((Badge)) <-->|Wi-Fi and TLS| G
-  subgraph Home[Private server]
-    O[Observatory] -->|Inspect and ACP| I[Miss Minute Instance]
-    I --> A[Python ACP engine]
-    W[Private worker] -->|Bound ACP sessions| P[Peers with active relationships]
-  end
-  I -->|Directory and active relationships via sync| G
-  A -->|Reasoning request| G
-  A <--> N[(Native owner memory)]
-  G <-->|Signed memory requests| W
-  W <--> N
-  G -->|Confirmed jobs via Tailscale| W
-  W -->|Claim and return reply over HTTPS| G
-  P <-->|Publish and retrieve via HTTP MCP| Q
-```
+[Badge and browser diagrams](docs/architecture.md) · [Component ownership](docs/architecture.md#who-supplies-what) · [Test evidence](docs/voice-verification.md)
 
 The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to a Miss Minute Instance. The badge and Talk use the same Constellation owner memory. Say “Remember my clock theme is silver maple,” then ask “What is my clock theme?” in Talk. [Which system owns each kind of memory?](docs/responsibilities.md) Ordinary voice works even when the private worker is offline.
 
