@@ -13,13 +13,7 @@ import uuid
 import wrath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'constellation'))
-from enroll_huddles import request
-
-# Instance gives ACP a private HOME. Use the installed worker's siblings.
-SHARE = Path(__file__).resolve().parents[2]
-ROOT = SHARE/'agent-conversations'
-NAMESPACE = 'minute-coordination'
-PEERS = {'roy': 'Roy', 'hawkeye': 'Hawkeye'}
+from peers import connection, roster
 
 
 def deliver(room, message, peer, api, ask, ledger):
@@ -34,7 +28,7 @@ def deliver(room, message, peer, api, ask, ledger):
                 raise ValueError('Closed room')
             for item in page['items']:
                 if item['id'] == post:
-                    if (item['agent_id'] != 'minute' or peer not in item['target_agent_ids']
+                    if (item['agent_id'] != api.owner or peer not in item['target_agent_ids']
                             or item['kind'] != 'message' or item['status'] != 'complete'):
                         raise ValueError('Not addressed')
                     return item['text']
@@ -54,7 +48,7 @@ def deliver(room, message, peer, api, ask, ledger):
             raise ValueError('Unverified reply')
         try:
             receipt = api(peer, path+'/posts', dict(request_id=result_id, text=reply,
-                          target_agent_ids=['minute'], kind='message'))
+                          target_agent_ids=[api.owner], kind='message'))
         except Exception:
             receipt = api(peer, path+'/posts/'+result_id)
         if (receipt.get('status') != 'saved' or receipt.get('agent_id') != peer or
@@ -67,29 +61,25 @@ def deliver(room, message, peer, api, ask, ledger):
         return reply
 
 
-def ask(peer, text):
-    return wrath.dispatch(text, PEERS[peer], huddle=True)
+def caller(targets,routes):
+    def ask(peer,text):
+        name=routes[peer]
+        return wrath.dispatch(text,name,pin=targets[name][2],huddle=True)
+    return ask
 
 
-def connection(home):
-    origin = (home/'companion-origin').read_text().strip()
-    if origin != json.loads((ROOT/'config.json').read_text())['public_url'].rstrip('/'):
-        raise ValueError('Conversations host changed')
-    def api(peer, path, body=None):
-        token = (ROOT/'secrets'/NAMESPACE/(NAMESPACE+'.'+peer)).read_text().strip()
-        return request(origin, token, path, body, 'POST' if body else 'GET')
-    return api
-
-
-def main(room, message):
+def main(home, room, message):
     os.umask(0o077)
-    home = SHARE/'agent-instance/miss-minute-test'
+    home = Path(home).resolve()
     os.environ['MINUTE_MANAGED_INSTANCE'] = str(home)
     api = connection(home)
+    targets=wrath.managed_targets()
+    routes=roster(api,targets)
+    ask=caller(targets,routes)
     def run(peer):
         return deliver(room, message, peer, api, ask, wrath.ROOT/'huddle-receipts.sqlite3')
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = {peer: pool.submit(run, peer) for peer in PEERS if peer in sys.argv[3:]}
+        futures = {peer: pool.submit(run, peer) for peer in routes if peer in sys.argv[4:]}
         replies = {}
         for peer, future in futures.items():
             try:
@@ -99,36 +89,28 @@ def main(room, message):
         print(json.dumps(replies))
 
 
-BADGE = re.compile(r'^(?:mustang[,:. ]+)?(?:to )?(?:start (?:a |the )?)?huddle (?:with (?P<other>.+?) )?(?:about|on) (?P<topic>.+)$', re.I | re.S)
-
-
 def badge(job):
-    peer = job['recipient'].lower()
-    if peer not in PEERS:
-        raise ValueError('No enrolled Huddle connection')
-    other = BADGE.fullmatch(job['message'])['other']
-    peers = [peer]
-    if other:
-        aliases = {'roy': 'roy', 'roy mustang': 'roy', 'hawkeye': 'hawkeye', 'hawk eye': 'hawkeye'}
-        second = aliases.get(' '.join(other.lower().split()))
-        if not second or second == peer:
-            raise ValueError('Specify distinct enrolled Huddle peers')
-        peers.append(second)
-    targets = wrath.managed_targets()
-    for name in peers:
-        home, _, pin = targets[PEERS[name]]
-        if not wrath.task_allowed(home, pin):
+    api=connection(Path(os.environ['MINUTE_MANAGED_INSTANCE']))
+    targets=wrath.managed_targets()
+    routes=roster(api,targets)
+    peers=[]
+    for p in job['participants']:
+        peer=p['huddle']
+        if routes.get(peer)!=p['name']:
+            raise ValueError('Enrollment changed')
+        home,_,pin=targets[p['name']]
+        if pin!=p['pin'] or not wrath.task_allowed(home,pin):
             raise PermissionError('Coordination unavailable')
-    api = connection(Path(os.environ['MINUTE_MANAGED_INSTANCE']))
-    return badge_room(job, peers, api, wrath.ROOT/'huddle-receipts.sqlite3')
+        peers.append(peer)
+    return badge_room(job, peers, api, wrath.ROOT/'huddle-receipts.sqlite3', routes, caller(targets,routes))
 
 
-def badge_room(job, peers, api, ledger):
+def badge_room(job, peers, api, ledger, routes, ask):
     # The mailbox verified job ID, body digest and recipient before this entry.
     # This source is the signed gateway dispatch, not a claimed voice identity.
     key = uuid.UUID(job['id'])
-    topic = BADGE.fullmatch(job['message'])['topic'].strip()
-    installation = NAMESPACE+'.minute'
+    topic = job['body']
+    installation = api.namespace+'.'+api.owner
     revision = hashlib.sha256(job['message'].encode()).hexdigest()
     origin = dict(kind='external', service='constellation', connection_id=installation,
                   conversation_id=installation, request_id=str(key), source_id=str(key),
@@ -140,11 +122,11 @@ def badge_room(job, peers, api, ledger):
             db.execute('INSERT INTO badge_sources VALUES(?,?,?,?)', (str(key), revision, ','.join(peers), job['at']))
     def write(path, body):
         try:
-            return api('minute', path, body)
+            return api(api.owner, path, body)
         except Exception:
-            return api('minute', path+'/'+body['request_id'])
+            return api(api.owner, path+'/'+body['request_id'])
     room = write('huddles/ensure', dict(request_id=str(key), title='Badge coordination', purpose=topic,
-                 origin=origin, peer_installation_ids=[NAMESPACE+'.'+peer for peer in peers]))
+                 origin=origin, peer_installation_ids=[api.namespace+'.'+peer for peer in peers]))
     if room.get('origin') != origin or room.get('membership') != 'active':
         raise ValueError('Unverified Huddle binding')
     path = 'huddles/'+str(uuid.UUID(room['id']))+'/posts'
@@ -152,7 +134,7 @@ def badge_room(job, peers, api, ledger):
         ident = str(uuid.uuid5(key, role))
         receipt = write(path, dict(request_id=ident, kind=role, text=text, **extra))
         if (receipt.get('request_id') != ident or receipt.get('origin') != origin or
-                receipt.get('room_id') != room['id'] or receipt.get('agent_id') != 'minute' or
+                receipt.get('room_id') != room['id'] or receipt.get('agent_id') != api.owner or
                 receipt.get('status') != 'saved' or receipt.get('text_sha256') != hashlib.sha256(text.encode()).hexdigest()):
             raise ValueError('Unverified Huddle receipt')
         return receipt
@@ -163,9 +145,9 @@ def badge_room(job, peers, api, ledger):
         replies = [task.result() for task in tasks]
     if not all(replies):
         raise ValueError('Missing peer result')
-    reply = replies[0] if len(peers) == 1 else ' '.join(
-        f'{PEERS[name]} said, “{text}”' for name, text in zip(peers, replies))
-    if len(reply.encode('utf-16-le')) > 640:
+    reply = ' '.join(
+        f'{routes[name]} said, “{text}”' for name, text in zip(peers, replies))
+    if len(reply.encode('utf-16-le')) > 2400:
         raise ValueError('Reply exceeds gateway limit')
     result = post('outcome', reply, target_agent_ids=[], outcome=dict(kind='result', evidence=[]))
     if result.get('return') != {'state':'available','delivery':'domain_owned'}:
@@ -174,4 +156,4 @@ def badge_room(job, peers, api, ledger):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:4])

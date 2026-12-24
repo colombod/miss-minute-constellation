@@ -75,63 +75,15 @@ def roster(items, own_id, instance_id):
     return sorted(peers, key=lambda x: x[0].casefold())
 
 
-def query(text):
-    # Instance 0.22 adds owner context to the first ACP prompt.
-    if text.startswith('[Configured agent instance context]\n'):
-        text = text.partition('\n[/Configured agent instance context]\n')[2]
-    text = re.sub(r'[?!.,]+', ' ', text.casefold())
-    text = ' '.join(text.split())
-    text = re.sub(r'^(?:(?:hey |hi )?miss minutes? )?(?:please )?', '', text)
-    return text
-
-
-def inquiry(text):
-    text = query(text)
-    return bool(text in ('/permissions', 'who can i hand off to', 'who can message me') or
-                re.fullmatch(r'(?:can you see|do you see) [\w -]{1,80}', text) or
-                re.fullmatch(
-        r'/agents|(?:show me |list |show |who are |what are |who is in |who.s in |'
-        r'who else is in |who can you see in |which |what )?(?:all )?(?:the |my |your |our )?'
-        r'(?:(?:amplifier )?constellation |observatory )?(?:agents?|roster|peers|team|directory)'
-        r'(?: (?:can you see|do you see|are there|are registered|are available|are connected|are online))?'
-        r'(?: in (?:the |my |your |our )?(?:amplifier )?(?:constellation|observatory))?'
-        r'|who (?:else )?(?:can you see|do you see|is available|is online|is connected|is in|are you connected to)'
-        r'(?: (?:in |to )?(?:the |my |your |our )?(?:amplifier )?(?:constellation|observatory))?', text))
-
-
-def answer(home: Path, text='/agents'):
+def answer(home: Path, targets=()):
     try:
-        # The installed paths and identities never come from the prompt.
-        root = Path(json.loads((home / 'observatory.json').read_text())['home'])
-        own_id = json.loads((home / 'registered.json').read_text())['id']
-        config = json.loads((home / 'config.json').read_text())['config']
-        peers = roster(read(root), own_id, config['instance_id'])
-        prompt = query(text)
-        if prompt in ('/permissions', 'who can i hand off to', 'who can message me'):
-            snapshot, _ = policy(home)
-            outgoing = ', '.join(snapshot['outgoing']) or 'none'
-            incoming = ', '.join(snapshot['incoming']) or 'none'
-            return (f'Observatory settings for this Instance. Outgoing: {outgoing}. Incoming: {incoming}. '
-                    'These settings alone do not verify a badge connection or sender credentials.')
-        lookup = re.fullmatch(r'(?:can you see|do you see) ([\w -]{1,80})', prompt)
-        if lookup and lookup[1] not in ('all agents', 'the agents', 'other agents', 'all constellation agents'):
-            matches = [peer for peer in peers if peer[0].casefold() == lookup[1]]
-            if len(matches) > 1:
-                return 'More than one registered agent matches that name.'
-            return (f'Yes, I see {matches[0][0]} in Observatory.' if matches else
-                    'I do not see an agent by that name in Observatory.')
-        mode = config['backend']['env'].get('MINUTE_ROSTER_VIEW', 'names')
-        if not peers:
-            return 'Observatory has no other registered agents.'
-        if mode == 'status':
-            lines = [f'{name} ({health})' for name, health in peers]
-            suffix = ' Status reflects the last Observatory inspection.'
-        else:
-            lines = [name for name, _ in peers]
-            suffix = ''
-        return f'I see {len(peers)} other agents in Observatory: ' + ', '.join(lines) + '.' + suffix
-    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
-        return 'I cannot verify the Observatory roster right now. Check the connection and try again.'
+        snapshot, _ = policy(home)
+        allowed = snapshot['outgoing']
+        if targets:
+            return ', '.join(name for name in targets if name in allowed) or 'No verified route.'
+        return 'Visible: '+', '.join(snapshot['roster'])+'. Outgoing: '+(', '.join(allowed) or 'none')+'. Incoming: '+(', '.join(snapshot['incoming']) or 'none')
+    except (OSError,ValueError,KeyError,subprocess.SubprocessError):
+        return 'I cannot verify the Observatory roster right now.'
 
 
 def organization(home, expected):
@@ -194,7 +146,7 @@ def pairing(home, row):
 
 
 def voice_name(label):
-    # The gateway consumes one word. A collision, even with an unpermitted
+    # Keep stable session handles. A collision, even with an unpermitted
     # peer, must never turn a partial name into an authorized destination.
     return label.split(' ', 1)[0]
 

@@ -17,43 +17,17 @@ def clean(text):
     return ' '.join(text.strip(' .!?').split())
 
 
-def parse(text):
-    """Only direct requests can mutate a fact. Never execute embedded commands."""
-    t = re.sub(r'^(?:(?:hey |hi )?miss minutes?[, ]+)?(?:please[, ]+)?', '', clean(text), flags=re.I)
-    t = re.sub(r'^(?:can|could|would) you (?:please )?', '', t, flags=re.I)
-    t = t.replace('’', "'")
-    m = re.fullmatch(r'(?:remember|save|store|ricorda)(?: that| che)?[, ]+(.+)', t, re.I)
-    if m:
-        body = re.sub(r'^(?:my |the |il mio |la mia )', '', m[1], flags=re.I)
-        pref = re.fullmatch(r'I (?:like|prefer) (.+)', body, re.I)
-        pair = re.fullmatch(r'(.+?)(?: is | are | as | è | = |: )(.+)', body, re.I)
-        if pref:
-            op, key, value = 'save', 'preference', pref[1]
-        elif pair:
-            op, key, value = 'save', pair[1], pair[2]
-        else:
-            return 'help', '', ''
-    else:
-        m = re.fullmatch(r'(forget|dimentica|recall|what is|what are|what\'s|what was|tell me|do you remember|qual è) (.+)', t, re.I)
-        if not m:
-            if re.fullmatch(r'what do I (?:prefer|like)', t, re.I):
-                return 'read', 'preference', ''
-            if re.search(r'\b(remember|recall|forget|profile|preference|favorite|favourite|preferred|saved|my goals?|my name|ricorda\w*|dimentica\w*)\b', t, re.I):
-                return 'help', '', ''
-            return None
-        verb = m[1].casefold()
-        if verb not in ('forget','dimentica','recall','do you remember') and not re.match(
-                r'(?:my |the saved |il mio |la mia )', m[2], re.I):
-            return None
-        op = 'forget' if verb in ('forget','dimentica') else 'read'
-        key, value = m[2], ''
-    key = re.sub(r'^(?:my |the |il mio |la mia )?(?:saved |preferred saved )?', '', key, flags=re.I)
-    key = clean(key).casefold().replace('favourite', 'favorite')
-    value = clean(value)
-    if (not re.fullmatch(r"[\w][\w '\-]{0,62}", key) or SENSITIVE.search(key+' '+value) or
-            op == 'save' and not speakable(value)):
-        return 'private', '', ''
-    return op, key, value
+def validate(plan):
+    if not isinstance(plan,dict) or plan.get('op') not in ('read','save','forget'):
+        raise ValueError('Invalid memory operation')
+    op,key,value=plan['op'],plan['key'],plan['value']
+    if not isinstance(key,str) or not isinstance(value,str):
+        raise ValueError('Invalid memory data')
+    key=clean(key).casefold().replace('favourite','favorite')
+    if (not re.fullmatch(r"[\w][\w '\-]{0,62}", key) or SENSITIVE.search(key+' '+value)
+            or (not speakable(value) if op=='save' else bool(value))):
+        return 'private','',''
+    return op,key,value
 
 
 def speakable(text):
@@ -124,7 +98,7 @@ def execute(home, command, source):
 
 def answer(home, text, source):
     try:
-        command = parse(text)
+        command = validate(text)
         if command is None:
             return HELP
         with (home/'memory.lock').open('a') as lock:
@@ -158,4 +132,4 @@ def bridge(home, packet, now):
         db.execute('CREATE TABLE IF NOT EXISTS receipts(id TEXT PRIMARY KEY, at INTEGER)')
         db.execute('DELETE FROM receipts WHERE at < ?', (now-120,))
         db.execute('INSERT INTO receipts VALUES(?, ?)', (nonce, now))
-    return json.dumps(dict(id=nonce, line=answer(home, item['message'], 'Paired voice badge'))).encode()
+    return json.dumps(dict(id=nonce, line=answer(home, json.loads(item['message']), 'Paired voice badge'))).encode()

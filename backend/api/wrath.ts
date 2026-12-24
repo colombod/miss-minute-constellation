@@ -1,11 +1,11 @@
 import {directory,managed} from '../lib/directory.ts'
-import {events,enabled,names} from '../lib/events.ts'
+import {events,enabled} from '../lib/events.ts'
 import {update} from '../lib/outbox.ts'
 import {waitUntil} from '@vercel/functions'
 import {dispatch} from '../lib/dispatch.ts'
 import {get,put} from '@vercel/blob'
 import {publicKey} from '../lib/paired.ts'
-import {workerWorkspace,workerAction,type Mailbox} from '../lib/wrath.ts'
+import {ReceiptConflict,statusLine,workerWorkspace,workerAction,type Mailbox} from '../lib/wrath.ts'
 
 export function mailbox(id:string):Mailbox{
   const mode=process.env.MINUTE_HANDOFF_TRANSPORT??'push'
@@ -13,7 +13,6 @@ export function mailbox(id:string):Mailbox{
   const path='minute/wrath/'+id+'.json'
   return {
     directory:managed()?()=>directory(id):undefined,
-    recipients:names.filter(name=>name!=='Wrath'&&process.env.MINUTE_RECIPIENTS?.split(',').includes(name)),
     events:managed()||enabled().length?events(id):undefined,
     forwardSSH,
     privateRoute:forwardSSH||(mode==='push'&&!!process.env.TS_AUTHKEY),
@@ -24,9 +23,11 @@ export function mailbox(id:string):Mailbox{
       return {job:await new Response(r.stream).json(),version:r.blob.etag}
     },
     async save({job,version}){
+      // Keep the claim until the result is durable. A replay of finish for
+      // the same key cannot reopen acknowledged speech or enqueue it twice.
+      if(job?.phase==='done'&&job.reply)await update(id,job.id,'finish',statusLine(job))
       const saved=await put(path,JSON.stringify(job),{access:'private',addRandomSuffix:false,
         contentType:'application/json',...(version?{ifMatch:version}:{allowOverwrite:false})})
-      if(job?.phase==='done'&&job.reply)await update(id,job.id,'finish',(job.recipient??'Wrath')+' replied. '+job.reply)
       if(job?.phase==='queued'&&mode==='push'){
         waitUntil(dispatch(job).catch(async()=>{
           // A claim or cancellation wins the race against a late failure.
@@ -44,8 +45,13 @@ export async function POST(request:Request){
   const id=workerWorkspace(request.headers.get('authorization'),publicKey)
   if(!id)return new Response(null,{status:401,headers})
   if(Number(request.headers.get('content-length'))>4096)return new Response(null,{status:413,headers})
+  const input=await request.json().catch(()=>null)
+  if(!input)return new Response(null,{status:400,headers})
   try{
-    const result=await workerAction(await request.json(),mailbox(id))
+    const result=await workerAction(input,mailbox(id))
     return result?Response.json(result,{headers}):new Response(null,{status:204,headers})
-  }catch{return new Response(null,{status:409,headers})}
+  }catch(error){
+    const temporary=input.op==='finish'&&!(error instanceof ReceiptConflict)
+    return new Response(null,{status:temporary?503:409,headers})
+  }
 }

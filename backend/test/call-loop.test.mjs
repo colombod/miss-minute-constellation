@@ -28,7 +28,8 @@ function call(t){
   const writes=[],history=[],s=new EventEmitter()
   Object.assign(s,{socket:new EventEmitter(),send:x=>writes.push(x),close:()=>{}})
   const gate={reset(){},push:pcm=>({pcm,onset,speaking:onset})}
-  const live=liveConversation({adaptive:true,gate,create:()=>s,log:()=>{},box:{},
+  const count=new CountProgress()
+  const live=liveConversation({count,adaptive:true,gate,create:()=>s,log:()=>{},box:{},
     route:async()=>undefined,send:async x=>{if(x.op==='remember')history.push(x);return {}}})
   const emit=(type,delta)=>s.emit('event',{type:'session.'+type,delta})
   const tick=(interrupt=false,ack=true)=>{
@@ -47,7 +48,7 @@ function call(t){
     emit('output_audio.delta',Buffer.alloc(960*10,12).toString('base64'))
   }
   emit('started')
-  return {live,tick,emit,reply,writes,history}
+  return {live,tick,emit,reply,writes,history,count}
 }
 
 test('two overlapping corrections, then a hands-free question on one compact link',async t=>{
@@ -89,7 +90,7 @@ import {CountProgress} from '../lib/count-progress.mjs'
 test('paced count resumes from device feedback across two interruptions',()=>{
   const count=new CountProgress()
   const audio=Buffer.alloc(960,10)
-  count.input('Count from one through fifty')
+  count.startAt(1,50)
   count.output('One, two, three, four')
   for(let i=0;i<150;i++){
     count.offer(i,i%50<15?3:2,audio)
@@ -98,14 +99,14 @@ test('paced count resumes from device feedback across two interruptions',()=>{
   count.interrupt()
   count.input('What is two plus two?')
   count.output('Four')
-  assert.equal(count.input('Resume'),3)
+  assert.equal(count.resume(),3)
   count.output('Three, four, five')
   for(let i=200;i<215;i++){
     count.offer(i,3,audio)
     count.observe(i+12,24)
   }
   count.interrupt()
-  assert.equal(count.input('Continue counting'),4)
+  assert.equal(count.resume(),4)
 })
 
 import {unpack} from '../lib/wire.mjs'
@@ -181,7 +182,7 @@ test('sparse replies preserve all eight speech masks and silent controls',()=>{
 
 test('late speaker feedback counts only the last segment, never an intervening answer',()=>{
   const count=new CountProgress(),voice=Buffer.alloc(960,10)
-  count.input('Count from one to twenty')
+  count.startAt(1,20)
   count.output('One two three')
   for(let i=0;i<60;i++){
     if(i%25<12)count.offer(i,3,voice)
@@ -192,7 +193,7 @@ test('late speaker feedback counts only the last segment, never an intervening a
   count.input('What is two plus two?')
   count.output('Four')
   for(let i=90;i<120;i++){count.offer(i,3,voice);count.observe(i+1,2)}
-  assert.equal(count.input('Resume'),3)
+  assert.equal(count.resume(),3)
   for(let i=54;i<60;i++)count.observe(i+100,200)
   count.output('Three, four')
   assert.equal(count.firstNumber(),3)
@@ -200,7 +201,8 @@ test('late speaker feedback counts only the last segment, never an intervening a
 })
 
 test('the next resume instruction uses the completed playback while the cut travelled',async t=>{
-  const {live,tick,emit,reply,writes}=call(t)
+  const {live,tick,emit,reply,writes,count}=call(t)
+  count.startAt(1,10)
   emit('input_transcript.delta','Count from one to ten')
   reply('One')
   // Only six voiced frames have returned when the server orders a cut.
@@ -212,22 +214,15 @@ test('the next resume instruction uses the completed playback while the cut trav
   reply('Noon')
   for(let i=0;i<60;i++)tick()
   emit('input_transcript.delta','Resume counting')
-  assert.match(writes.filter(w=>w.type==='session.instructions.append').at(-1).content,/Say 2 first.*through 10\./)
+  assert.equal(count.resume(),2)
+  assert.equal(count.target,10)
   await live.close()
 })
-test('paced count recognition tolerates punctuation, fragmented words and varied endpoints',()=>{
-  for(const phrase of ['Count slowly, from one to thirty','Count out loud to 75','Count through forty','Count starting at 1.']){
-    const count=new CountProgress()
-    for(const c of phrase)count.input(c)
-    assert.equal(count.running,true,phrase)
-  }
-  for(const phrase of ['Count my tasks','Count from 14 to 22','Continue the briefing']){
-    const count=new CountProgress()
-    for(const c of phrase)count.input(c)
-    assert.equal(count.running,false,phrase)
-  }
+test('text alone cannot arm a paced count',()=>{
+  const count=new CountProgress()
+  count.input('Count from one through fifty')
+  assert.equal(count.running,false)
 })
-
 test('number-only output recovers a clipped count request without treating an answer as a command',()=>{
   const voice=Buffer.alloc(960,10)
   for(const [deltas,played,expected] of [
@@ -249,14 +244,14 @@ test('number-only output recovers a clipped count request without treating an an
     }
     assert.equal(c.interrupt(),expected)
     assert.equal(c.input('What time is it?'),undefined)
-    assert.equal(c.input('Resume'),expected)
+    assert.equal(c.resume(),expected)
   }
 })
 
 test('a half-rendered final word cannot move the resume past it',()=>{
   const voice=Buffer.alloc(960,10)
   const c=new CountProgress()
-  c.input('Count from one to fifty')
+  c.startAt(1,50)
   c.output('One two three')
   for(let i=0;i<22;i++){
     c.offer(i,3,voice)
@@ -267,7 +262,7 @@ test('a half-rendered final word cannot move the resume past it',()=>{
     if(i<62)c.observe(i+1,2)
   }
   assert.equal(c.interrupt(),2)
-  assert.equal(c.input('Resume'),2)
+  assert.equal(c.resume(),2)
 })
 
 test('resume uses contiguous receipts, including a weak trailing consonant, across two questions',()=>{
@@ -284,7 +279,7 @@ test('resume uses contiguous receipts, including a weak trailing consonant, acro
     }
     seq+=15
   }
-  c.input('Count from one through fifty')
+  c.startAt(1,50)
   for(let i=1;i<=6;i++)play(i,i===6?18:23)
   assert.equal(c.target,50)
   assert.equal(c.interrupt(),7)
@@ -292,12 +287,12 @@ test('resume uses contiguous receipts, including a weak trailing consonant, acro
   c.output('Four')
   c.input('How many days in a week?')
   c.output('Seven')
-  assert.equal(c.input('Resume'),7)
+  assert.equal(c.resume(),7)
   for(let i=7;i<=32;i++)play(i,i===32?18:23)
   assert.equal(c.interrupt(),33)
-  assert.equal(c.input('Continue'),33)
+  assert.equal(c.resume(),33)
   const gap=new CountProgress()
-  gap.input('Count from one through fifty')
+  gap.startAt(1,50)
   gap.output('One two')
   for(let i=0;i<60;i++){
     if(i%30>=20)continue
@@ -308,34 +303,26 @@ test('resume uses contiguous receipts, including a weak trailing consonant, acro
   for(let i=33;i<=50;i++)play(i,23)
   assert.equal(c.interrupt(),undefined)
   assert.equal(c.last,50)
-  assert.equal(c.input('Continue'),undefined)
+  assert.equal(c.resume(),undefined)
   c.output('Finished')
-  c.input('Count from one to fifty')
+  c.startAt(1,50)
   for(let i=1;i<=32;i++)play(i,23)
   play(33,18,1800)
   play(34,23)
   assert.equal(c.interrupt(),33,'later playback must not skip the missing end of 33')
 })
 
-test('paced count endpoint separates rate from compound numbers',()=>{
-  for(const [request,target] of [
-    ['Count from one to fifty, one number per second.',50],
-    ['Count to fifty one number per second',50],
-    ['Count through fifty-one, one per second',51],
-    ['Count to fifty one',51],['Count to 32, one every second',32],
-    ['Count to twenty-three one number at a time',23],
-    ['Count to fifty one one number per second',51],
-    ['Count from one to ninety-nine.',99]
-  ]){
+test('clock uses the typed target without extracting digits from the transcript',()=>{
+  for(const target of [1,23,32,50,51,99]){
     const c=new CountProgress()
-    for(const ch of request)c.input(ch)
+    c.startAt(1,target)
     c.output('One')
-    assert.equal(c.target,target,request)
+    assert.equal(c.target,target)
   }
 })
-
 test('queued overshoot is suppressed without muting the next answer',async t=>{
-  const {live,tick,emit,reply}=call(t)
+  const {live,tick,emit,reply,count}=call(t)
+  count.startAt(1,3)
   try{
     emit('input_transcript.delta','Count through three')
     emit('output_transcript.delta','One. Two. Three. Four.')

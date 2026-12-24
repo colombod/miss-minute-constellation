@@ -3,25 +3,8 @@ import http.client
 import json
 import re
 import ssl
-import time
 from contextlib import contextmanager
 from urllib.parse import urlsplit
-
-
-def spoken_body(title, message):
-    # The voice gateway consumes one name. Consume a complete surname or
-    # middle + last name only at the start of a full-name request.
-    _, _, tail = title.partition(' ')
-    if tail:
-        suffix = r'\s+'.join(map(re.escape, tail.split()))
-        match = re.match(suffix + r'(?=$|[\s,:.!?–—])', message, re.I)
-        if match:
-            message = message[match.end():].lstrip(' ,:.!?–—\t\r\n')
-            message = re.sub(r'^to (?=reply\b)', '', message, flags=re.I)
-    if (not any(c.isalnum() for c in message) or
-            re.match(r'^(?:and|or|versus|instead|actually|i mean|no,|sorry)\b', message, re.I)):
-        raise ValueError('Missing or ambiguous paired message')
-    return message
 
 
 def organization(peer):
@@ -57,7 +40,6 @@ class Transport:
     """Expose one JSON-RPC frame per line to the same session and permission handler as stdio."""
     def __init__(self, ws):
         self.ws = ws
-        self.deadline = time.monotonic() + 65
         self.stdin = self.stdout = self
 
     def write(self, line):
@@ -68,10 +50,7 @@ class Transport:
 
     def __iter__(self):
         while True:
-            remaining = self.deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError('Paired conversation timed out')
-            yield self.ws.recv(timeout=remaining)
+            yield self.ws.recv()
 
 
 @contextmanager

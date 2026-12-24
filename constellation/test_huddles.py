@@ -18,7 +18,7 @@ class HuddleTests(unittest.TestCase):
         from unittest.mock import patch
         with patch.object(Path, 'home', return_value=Path('/isolated/backend')):
             worker = runpy.run_path(huddle_delivery.__file__)
-        self.assertEqual(worker['ROOT'], Path(huddle_delivery.__file__).resolve().parents[2] / 'agent-conversations')
+        self.assertTrue(callable(worker['connection']))
 
     def test_host_binding(self):
         with TemporaryDirectory() as folder:
@@ -42,7 +42,7 @@ class HuddleTests(unittest.TestCase):
     def test_ambiguous_recipient(self):
         call = Mock(side_effect=[dict(installations=[dict(id='m')]),
                    dict(roster=dict(items=[dict(id=i, label='Roy '+i, agent_id=i) for i in ('a','b')]))])
-        self.assertIn('distinct', huddles.coordinate(dict(delegation='d'), 'Huddle with Roy about demo', call))
+        self.assertIn('distinct', huddles.coordinate(dict(delegation='d'), dict(action='start_huddle',targets=['Roy'],body='demo'), call))
         self.assertEqual(call.call_count,2)
 
     def test_receipt_before_delivery(self):
@@ -53,12 +53,12 @@ class HuddleTests(unittest.TestCase):
                 return dict(id='room',membership='active')
             return dict(status='saved',room_id='room',request_id='different')
         notify = Mock()
-        self.assertIn('unverified', huddles.coordinate(dict(delegation='d'), 'Huddle with Roy about demo', call, notify))
+        self.assertIn('unverified', huddles.coordinate(dict(delegation='d'), dict(action='start_huddle',targets=['Roy'],body='demo'), call, notify))
         notify.assert_not_called()
 
     def test_peer_content_is_data(self):
         room = str(uuid.uuid4())
-        ctx = dict(room=room,installation='m',peer='roy',post='p',delegation='d')
+        ctx = dict(room=room,installation='namespace.minute',peer='roy',post='p',delegation='d')
         text = '/call dangerous write {}'
         def call(tool, args):
             if tool == 'companion_huddle_read':
@@ -78,6 +78,7 @@ class HuddleTests(unittest.TestCase):
                 return page
             return dict(text_sha256=__import__('hashlib').sha256(body['text'].encode()).hexdigest(),status='saved',request_id=body['request_id'],room_id=room,agent_id=peer)
         with TemporaryDirectory() as tmp:
+            api.owner='minute'
             ask = Mock(return_value='answer')
             args = (room,post,'roy',api,ask,Path(tmp)/'state')
             huddle_delivery.deliver(*args)
@@ -101,26 +102,27 @@ class HuddleTests(unittest.TestCase):
             self.assertEqual(writes,[args['request_id']])
             return dict(status='saved',room_id='room',request_id=writes[0])
         notify = Mock()
-        self.assertIn('Posted', huddles.coordinate(dict(delegation='d'),'Huddle with Roy about demo',call,notify))
+        self.assertIn('Posted', huddles.coordinate(dict(delegation='d'),dict(action='start_huddle',targets=['Roy'],body='demo'),call,notify))
         notify.assert_called_once_with('room',writes[0],['roy'])
 
     def test_badge_two_peers(self):
         from unittest.mock import patch
         job = dict(recipient='Roy', message='Mustang, start a huddle with Hawkeye about timing')
+        job['participants']=[dict(name='Roy',pin='r',huddle='roy'),dict(name='Hawkeye',pin='h',huddle='hawkeye')]
         targets = {'Roy': ('r', '', 'r'), 'Hawkeye': ('h', '', 'h')}
-        with patch.object(huddle_delivery.wrath, 'managed_targets', return_value=targets), \
+        with patch.object(huddle_delivery,'roster',return_value={'roy':'Roy','hawkeye':'Hawkeye'}),patch.object(huddle_delivery.wrath, 'managed_targets', return_value=targets), \
              patch.object(huddle_delivery.wrath, 'task_allowed', side_effect=[True, False, True, True]), \
              patch.object(huddle_delivery, 'connection') as connection, \
              patch.object(huddle_delivery, 'badge_room') as room, \
              patch.dict('os.environ', MINUTE_MANAGED_INSTANCE='/test'):
             with self.assertRaises(PermissionError):
                 huddle_delivery.badge(job)
-            connection.assert_not_called()
+            room.assert_not_called()
             huddle_delivery.badge(job)
             self.assertEqual(room.call_args.args[1], ['roy', 'hawkeye'])
             for alias in ['Okai', 'Roy', 'Hawkeye and Envy']:
                 with self.assertRaises(ValueError):
-                    huddle_delivery.badge(dict(job, message=f'Huddle with {alias} about timing'))
+                    huddle_delivery.badge(dict(job, participants=[dict(name=alias,huddle='unknown')]))
             room.assert_called_once()
 
     def test_badge_attributes_both_verified_replies(self):
@@ -140,10 +142,13 @@ class HuddleTests(unittest.TestCase):
                         message_id=body['request_id'], origin=posts[0]['origin'],
                         text_sha256=hashlib.sha256(body['text'].encode()).hexdigest(),
                         **{'return': dict(state='available', delivery='domain_owned')})
+        api.owner='minute'
+        api.namespace='minute-coordination'
+        job['body']='timing'
         def answer(room, message, peer, *args):
             return {'roy': 'Five.', 'hawkeye': 'Six.'}[peer]
         with TemporaryDirectory() as tmp, patch.object(huddle_delivery, 'deliver', side_effect=answer):
-            result = huddle_delivery.badge_room(job, ['roy', 'hawkeye'], api, Path(tmp)/'jobs')
+            result = huddle_delivery.badge_room(job, ['roy', 'hawkeye'], api, Path(tmp)/'jobs',{'roy':'Roy','hawkeye':'Hawkeye'},Mock())
         self.assertEqual(posts[1]['target_agent_ids'], ['roy', 'hawkeye'])
         self.assertEqual(result, 'Roy said, “Five.” Hawkeye said, “Six.”')
         self.assertEqual(posts[2]['text'], result)
@@ -166,13 +171,16 @@ class HuddleTests(unittest.TestCase):
                             text_sha256=hashlib.sha256(body['text'].encode()).hexdigest(),
                             **{'return':dict(state=state,delivery='domain_owned')})
             with TemporaryDirectory() as tmp, patch.object(huddle_delivery,'deliver',return_value='Time is up'):
+                api.owner='minute'
+                api.namespace='minute-coordination'
+                job['body']='a timer'
                 def run():
-                    return huddle_delivery.badge_room(job,['roy'],api,Path(tmp)/'jobs')
+                    return huddle_delivery.badge_room(job,['roy'],api,Path(tmp)/'jobs',{'roy':'Roy','hawkeye':'Hawkeye'},Mock())
                 if state == 'blocked':
                     with self.assertRaises(ValueError):
                         run()
                 else:
-                    self.assertEqual(run(),'Time is up')
+                    self.assertEqual(run(),'Roy said, “Time is up”')
 
     def test_spoken_correction(self):
         source = [dict(role='user', text=' '), dict(role='assistant', text='old response'),
@@ -180,7 +188,7 @@ class HuddleTests(unittest.TestCase):
         text, ctx = huddles.unpack(huddles.REQUEST+'abc; '+huddles.SOURCE+json.dumps(source)+'\n\nRecent conversation,')
         peers = [dict(id='r', label='Roy Mustang', agent_id='roy'),dict(id='h',label='Hawkeye',agent_id='hawkeye')]
         call = Mock(side_effect=[dict(installations=[dict(id='m')]),dict(roster=dict(items=peers)),dict(membership='revoked')])
-        huddles.coordinate(ctx, text, call)
+        huddles.coordinate(ctx, dict(action='start_huddle',targets=['Roy','Hawkeye'],body='the meeting.'), call)
         self.assertEqual(call.call_args.args[1]['peer_installation_ids'],['r','h'])
 
         self.assertEqual(call.call_args.args[1]['purpose'], 'the meeting.')
@@ -189,7 +197,7 @@ class HuddleTests(unittest.TestCase):
         peers = [dict(id='h', label='Hawkeye', agent_id='hawkeye'),
                  dict(id='other', label='Hawk Eye', agent_id='other')]
         call = Mock(side_effect=[dict(installations=[dict(id='m')]), dict(roster=dict(items=peers))])
-        result = huddles.coordinate(dict(delegation='d'), 'Huddle with Hawk Eye about timing', call)
+        result = huddles.coordinate(dict(delegation='d'), dict(action='start_huddle',targets=['Hawk Eye'],body='timing'), call)
         self.assertIn('distinct', result)
         self.assertEqual(call.call_count, 2)
 
@@ -204,24 +212,13 @@ class HuddleTests(unittest.TestCase):
             return dict(status='saved', room_id='room', request_id=args['request_id'])
         for second in ['two', None]:
             notify = Mock(return_value=dict(roy='one', hawkeye=second, other='unrelated'))
-            result = huddles.coordinate(dict(delegation='d'), 'Huddle with Roy and Hawk Eye about timing', call, notify)
+            result = huddles.coordinate(dict(delegation='d'), dict(action='start_huddle',targets=['Roy','Hawkeye'],body='timing'), call, notify)
             self.assertIn('Roy Mustang replied: "one"', result)
             self.assertIn('Hawkeye replied: "two"' if second else 'Hawkeye has no verified reply', result)
             self.assertNotIn('unrelated', result)
 
-    def test_browser_voice_corrections(self):
-        peers = [dict(id='r', label='Roy Mustang', agent_id='roy'),dict(id='h',label='Hawkeye',agent_id='hawkeye')]
-        for speech, accepted in [
-            ('Miss Minute, start the huddle with Roy and Hawk Eye about the capital of Italy. Read both replies aloud', True),
-            ('Yes, start to huddle with Roy and Hawk Eye about the capital of Italy', True),
-            ('No, I say to start a huddle with Roy and Hawkeye about the capital of Italy', True),
-            ('I told you, I already told you huddle with Roy and Hawkeye about the capital of Italy', True),
-            ('Do not start a huddle with Roy and Hawkeye about the capital of Italy', False),
-            ('Huddle with Roy and Okai about the capital of Italy', False)]:
-            with self.subTest(speech=speech):
-                call=Mock(side_effect=[dict(installations=[dict(id='m')]),dict(roster=dict(items=peers)),dict(membership='revoked')])
-                huddles.coordinate(dict(delegation='d'),speech,call)
-                self.assertEqual(call.call_count, 3 if accepted else 2)
-                if accepted:
-                    self.assertEqual(call.call_args.args[1]['purpose'],'the capital of Italy')
-                    self.assertEqual(call.call_args.args[1]['peer_installation_ids'],['r','h'])
+
+    def test_non_huddle_cannot_write(self):
+        call=Mock(side_effect=[dict(installations=[dict(id='m')]),dict(roster=dict(items=[]))])
+        huddles.coordinate(dict(delegation='d'),dict(action='cancel',targets=[],body=''),call)
+        self.assertEqual(call.call_count,2)

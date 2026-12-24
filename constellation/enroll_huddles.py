@@ -7,10 +7,6 @@ import secrets
 from urllib.parse import urlsplit
 import http.client
 
-CONTACTS = {'minute': ('minute', 'Miss Minute'), 'roy': ('roy', 'Roy Mustang'),
-            'hawkeye': ('default', 'Hawkeye')}
-
-
 def request(origin, token, path, body=None, method='GET'):
     target = urlsplit(origin)
     if target.scheme != 'https' or not target.hostname or target.username or target.path or target.query or target.fragment:
@@ -27,13 +23,13 @@ def request(origin, token, path, body=None, method='GET'):
         client.close()
 
 
-def enroll(root, home, namespace):
+def enroll(root, home, namespace, contacts, owner):
     origin = json.loads((root/'config.json').read_text())['public_url'].rstrip('/')
     token = (root/'secrets/control-token').read_text().strip()
     store = root/'secrets'/namespace
     store.mkdir(mode=0o700, exist_ok=True)
     items = request(origin, token, 'huddle-installations')['items']
-    for name, (local, label) in CONTACTS.items():
+    for name, (local, label) in contacts.items():
         key = namespace + '.' + name
         wanted = dict(agent_id=name, label=label, connection_id=key, service='constellation',
                       conversation_id=key, namespace=namespace, local_agent_id=local, enabled=True)
@@ -51,6 +47,12 @@ def enroll(root, home, namespace):
         if roster['installation']['id'] != key:
             raise RuntimeError('Registration mismatch')
         print('Verified', key)
+    config = home/'huddle-site.json'
+    data = dict(namespace=namespace, owner=owner)
+    if owner not in contacts or config.exists() and json.loads(config.read_text())!=data:
+        raise ValueError('Review the Huddle site binding')
+    if not config.exists():
+        config.write_text(json.dumps(data))
     path = home/'companion-origin'
     if path.exists():
         if path.read_text().strip() != origin:
@@ -65,5 +67,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('conversations', type=Path)
     parser.add_argument('minute', type=Path)
+    parser.add_argument('site', type=Path)
     args = parser.parse_args()
-    enroll(args.conversations, args.minute, 'minute-coordination')
+    data=json.loads(args.site.read_text())
+    enroll(args.conversations,args.minute,data['namespace'],data['contacts'],data['owner'])

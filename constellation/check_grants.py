@@ -21,13 +21,14 @@ def check():
         source = path/'synthetic.token'
         msg = 'mma1.miss-minute.' + '1'*32
         source.write_text(msg + '.' + urlsafe_b64encode(issuer.sign(msg.encode())).decode().rstrip('='))
-        for name in ('Flask', 'Envy', 'Wrath', 'Winry', 'Pride'):
+        for name in ('SyntheticAgent', 'Fixture2'):
             grants = [pem, name, issue(path, source, name, 1), issue(path, source, 'profile', 1),
                       issue(path, source, 'directory', 1)]
             subprocess.run(['node', '--input-type=module', '-e', """
               import {readFileSync} from 'node:fs'
               import assert from 'node:assert/strict'
-              import {sender,names} from './lib/events.ts'
+              const names=[]
+              import {sender} from './lib/events.ts'
               import {profilePrincipal,workspace} from './lib/access.ts'
               import {endpoint} from './api/directory.ts'
               const [pem,name,event,credential,directory]=JSON.parse(readFileSync(0,'utf8'))

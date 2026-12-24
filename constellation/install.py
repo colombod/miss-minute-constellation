@@ -89,6 +89,8 @@ def install(root, binary, token, isolated, standalone=False):
     shutil.copyfile(Path(__file__).with_name('agent.py'), HOME / 'bin/agent.py')
     shutil.copyfile(Path(__file__).with_name('huddles.py'), HOME / 'bin/huddles.py')
     shutil.copyfile(Path(__file__).with_name('connected_tools.py'), HOME / 'bin/connected_tools.py')
+    for module in ('peers.py','enroll_huddles.py'):
+        shutil.copyfile(Path(__file__).with_name(module),HOME/'bin'/module)
     shutil.copyfile(Path(__file__).with_name('directory.py'), HOME / 'bin/directory.py')
     shutil.copyfile(Path(__file__).with_name('minute_memory.py'), HOME / 'bin/minute_memory.py')
     if shutil.which('uv'):

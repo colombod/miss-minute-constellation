@@ -1,11 +1,11 @@
-import {Numerals,pacedTarget} from '../lib/numerals.mjs'
+import {Numerals} from '../lib/numerals.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import {liveConversation} from '../lib/live.mjs'
 import {CountProgress} from '../lib/count-progress.mjs'
 
-function staged(t,send=async()=>({}),numerals=undefined,recover=undefined,directory=undefined){
+function staged(t,send=async()=>({}),numerals=undefined,recover=undefined,directory=undefined,plan=undefined){
   t.mock.timers.enable({apis:['Date'],now:100000})
   const sockets=[],logs=[],count=new CountProgress()
   function create(){
@@ -14,7 +14,7 @@ function staged(t,send=async()=>({}),numerals=undefined,recover=undefined,direct
     sockets.push(s)
     return s
   }
-  const live=liveConversation({recover,numerals,adaptive:true,duplex:true,scoped:true,lab:!directory,count,create,
+  const live=liveConversation({plan,recover,numerals,adaptive:true,duplex:true,scoped:true,lab:!directory,count,create,
     gate:{reset(){},push:pcm=>({pcm,onset:true})},box:{directory},id:'test',route:async()=>undefined,send,log:x=>logs.push(x)})
   t.after(()=>live.close())
   const emit=(...args)=>sockets.at(-1).emitDelta(...args)
@@ -29,7 +29,7 @@ function staged(t,send=async()=>({}),numerals=undefined,recover=undefined,direct
 }
 test('scoped resume after 6–11 accepts late receipts once, not the next unplayed number',t=>{
   const {tick,emit,voice,count,sockets}=staged(t)
-  count.last=5;count.target=50
+  count.startAt(6,50)
   emit('input_transcript.delta','Resume counting')
   emit('output_transcript.delta','6 7 8 9 10 11 12')
   // Voiced run lengths from the six electrical regions. Delay frame 2 until the word ends. Omit the final two tail receipts on 11.
@@ -45,7 +45,7 @@ test('scoped resume after 6–11 accepts late receipts once, not the next unplay
   emit('started');emit('input_transcript.delta','How many days in a week?')
   emit('output_transcript.delta','Seven.')
   emit('input_transcript.delta','Continue the count through fifty')
-  assert.match(sockets.at(-1).sent.filter(x=>x.type==='session.instructions.append').at(-1).content,/Say 12 first/)
+  assert.equal(count.resume(),12)
 })
 test('unrecognized replacement has a bounded failure signal and keeps sending mic',t=>{
   const {tick,emit,voice,logs,sockets}=staged(t)
@@ -74,7 +74,7 @@ test('first transport observation survives subsequent idle timeout and 1006',asy
 
 test('a permanently missing interior receipt must not direct a stale restart at six',t=>{
   const {tick,emit,voice,count,sockets}=staged(t)
-  count.last=5;count.target=50
+  count.startAt(6,50)
   emit('input_transcript.delta','Resume counting')
   emit('output_transcript.delta','6 7')
   for(let n=6;n<=7;n++){
@@ -86,7 +86,8 @@ test('a permanently missing interior receipt must not direct a stale restart at 
   assert.ok(tick(2,1)&8);tick()
   emit('started');emit('input_transcript.delta','Continue counting')
   const instruction=sockets.at(-1).sent.filter(x=>x.type==='session.instructions.append').at(-1)
-  assert.match(instruction.content,/uncertain/)
+  assert.equal(count.uncertain,true)
+  assert.equal(count.resume(),undefined)
   assert.equal(count.last,5)
 })
 test('disconnect during handoff transfers only unsent frames and ignores stale recognition',t=>{
@@ -122,6 +123,7 @@ test('two scoped interruptions route scripted answers and resume 6 then 12 throu
       emit('started')
     }else for(let i=0;i<15;i++)tick()
   }
+  count.startAt(1,50)
   input('Count from one to fifty, one number per second.')
   for(let n=1;n<=50;n++){
     const cut=n===5||n===11
@@ -131,7 +133,7 @@ test('two scoped interruptions route scripted answers and resume 6 then 12 throu
     play(n===5?'Four.':'Seven.',false)
     input('Resume counting')
     const instruction=sockets.at(-1).sent.filter(x=>x.type==='session.instructions.append').at(-1)
-    assert.ok(instruction.content.includes('Say '+(n+1)+' first'))
+    assert.equal(count.resume(),n+1)
   }
   assert.equal(sockets.length,3)
   assert.equal(logs.filter(l=>l==='handoff recognized').length,2)
@@ -184,21 +186,27 @@ test('recognized interruption with silence gets one repeat signal and keeps the 
   assert.ok(tick()&1)
 })
 
-test('paced English numerals cover alternate targets without capturing unrelated instructions',()=>{
-  assert.equal(pacedTarget('Count from one to fifty, one number per second.'),50)
-  assert.equal(pacedTarget('Please count to ninety-nine. One number every second.'),99)
-  assert.equal(pacedTarget('Count from 1 through 31, 1 number a second.'),31)
-  for(const sentence of ['Count to nine','Count from 3 to 5 one number per second',
-    'Count to 123 one number per second','Never count to three one number a second',
-    'Count to -5 one number per second','Count to 9, one number per second, then sing'])
-    assert.equal(pacedTarget(sentence),undefined,sentence)
+test('clock only accepts explicit typed count targets',()=>{
+  const reader=new Numerals()
+  for(const number of [31,50,99])assert.equal(reader.plan({action:'paced_count',number},{}).target,number)
+  for(const number of [-1,0,100,1.2])assert.equal(reader.plan({action:'paced_count',number},{}),undefined)
+  assert.equal(reader.plan({action:'conversation',number:50},{}),undefined)
 })
 
-test('clocked speech replaces mistaken model words, supports two cuts, and ends without restarting',t=>{
-  const {tick,emit,voice,sockets,logs,count}=staged(t,undefined,new Numerals())
+test('clocked speech replaces mistaken model words, supports two cuts, and ends without restarting',async t=>{
+  const {tick,emit,voice,sockets,logs,count}=staged(t,undefined,new Numerals(),undefined,undefined,
+    async text=>({action:text==='Count from one to fifty, one number per second.'?'paced_count':
+      ['Resume counting where you left off.','Continue the count through fifty.'].includes(text)?'resume_count':'conversation',number:50}))
   const input=text=>emit('input_transcript.delta',text)
   input('Count from one to fifty, ')
   input('one number per second.')
+  async function plays(){
+    for(let i=0;i<150;i++){
+      if(frame()&1)return true
+      if(i%10===0)await new Promise(r=>setImmediate(r))
+    }
+    return false
+  }
   let age=0
   function frame(){
     const flags=tick(age)
@@ -209,6 +217,7 @@ test('clocked speech replaces mistaken model words, supports two cuts, and ends 
     for(let i=0;i<3200&&!count.stopped;i++){
       if(i%30===0){emit('output_transcript.delta','twenty-nine ');voice(12)}
       frame()
+      if(i%10===0)await new Promise(r=>setImmediate(r))
       if(count.words?.length===stop-count.start+1&&count.words.at(-1).heard>=12&&stop!==50)break
     }
     assert.equal(count.words.length,stop-count.start+1)
@@ -222,7 +231,7 @@ test('clocked speech replaces mistaken model words, supports two cuts, and ends 
     input(stop===6?'What is two plus two?':'How many days in a week?')
     emit('output_transcript.delta',stop===6?'Four.':'Seven.')
     voice(12)
-    assert.ok(frame()&1)
+    assert.ok(await plays())
     for(let i=0;i<110;i++)frame()
     input(stop===6?'Resume counting where you left off.':'Continue the count through fifty.')
   }
@@ -233,7 +242,7 @@ test('clocked speech replaces mistaken model words, supports two cuts, and ends 
   input('Is anybody there?')
   emit('output_transcript.delta','Yes.')
   voice(12)
-  assert.ok(frame()&1)
+  assert.ok(await plays())
 })
 
 test('all 99 paced tokens have one voiced region and receipt-derived checkpoints',()=>{
@@ -260,7 +269,7 @@ test('all 99 paced tokens have one voiced region and receipt-derived checkpoints
 })
 
 async function silentQuestion(t,recover,text='Stop. What is seven plus five?'){
-  const fixture=staged(t,undefined,undefined,recover)
+  const fixture=staged(t,undefined,undefined,recover,undefined,text==='Stop. What is seven plus five?'?undefined:async()=>({action:'cancel'}))
   const {tick,emit,voice}=fixture
   emit('input_transcript.delta','Tell me about clocks.')
   voice(10);tick();tick(1,1);tick();emit('started')
@@ -318,10 +327,10 @@ test('failure leaves microphone connected and gives a single repeat signal',asyn
   assert.ok(tick()&1)
 })
 
-test('a fragmented resume cannot leak the first consonant from the other voice',t=>{
+test('a fragmented resume cannot leak the first consonant from the other voice',async t=>{
   const reader=new Numerals()
   reader.target=50
-  const {tick,emit,voice,logs,count}=staged(t,undefined,reader)
+  const {tick,emit,voice,logs,count}=staged(t,undefined,reader,undefined,undefined,async()=>({action:'resume_count'}))
   count.target=50
   count.last=6
   emit('input_transcript.delta','Resume counting where')
@@ -330,7 +339,7 @@ test('a fragmented resume cannot leak the first consonant from the other voice',
   for(let i=0;i<4;i++)assert.equal(tick()&1,0,'early model frame')
   emit('input_transcript.delta',' you left off.')
   for(let i=0;i<85;i++)assert.equal(tick()&1,0)
-  for(let i=0;i<20;i++)tick()
+  for(let i=0;i<20;i++){tick();await new Promise(r=>setImmediate(r))}
   assert.equal(logs.filter(l=>l==='paced readout').length,1)
   assert.equal(count.transcript.trim(),'7')
 })
@@ -351,7 +360,7 @@ test('an unrelated continuation releases buffered speech after disambiguation',t
 })
 
 async function firstQuestion(t,recover,text='What is two plus two?',directory=undefined){
-  const fixture=staged(t,undefined,undefined,recover,directory)
+  const fixture=staged(t,undefined,undefined,recover,directory,['What is two plus two?','How many days in a week?'].includes(text)?undefined:async()=>({action:'cancel'}))
   const {emit,tick}=fixture
   emit('input_transcript.delta',text)
   emit('output_audio.delta',Buffer.alloc(960*6).toString('base64'))

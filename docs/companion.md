@@ -14,7 +14,13 @@ Use the Linux installation owner account. The reference host runs Conversations 
 | Roy Mustang | `roy` | `roy` |
 | Hawkeye | `default` | `hawkeye` |
 
-These are site bindings. In particular, **never assume that the default contact is Hawkeye**. Compare [CONTACTS](../constellation/enroll_huddles.py) against the host before running enrollment. If the mappings differ, adapt the local deployment source and review it first. Keep the connector IDs consistent across enrollment, delivery and the peer directory.
+These are site bindings. In particular, **never assume that the default contact is Hawkeye**. Supply the operator-owned site file as the third argument. Use the inspected namespace, owner agent ID and contact bindings. The shape below is illustrative. Store the file privately. The keys are Conversations agent IDs and each pair contains its local contact ID and exact enrolled display label.
+
+~~~json
+{"namespace":"example-room","owner":"clock","contacts":{"clock":["clock-contact","Miss Minute"],"peer":["contact-id","Peer Name"]}}
+~~~
+
+Enrollment writes `huddle-site.json` with just namespace and owner. Directory sync and delivery read the live enrolled roster using that binding. Keep the owner secret and individual peer credentials on the private host. No source edits are required to change the participant list.
 
 ## Connect the room service
 
@@ -26,7 +32,7 @@ These are site bindings. In particular, **never assume that the default contact 
 umask 077
 CONV="$HOME/.local/share/agent-conversations"
 MM="$HOME/.local/share/agent-instance/miss-minute-test"
-python3 -B constellation/enroll_huddles.py "$CONV" "$MM"
+python3 -B constellation/enroll_huddles.py "$CONV" "$MM" "$SITE_JSON"
 ```
 
 Expect three verified registrations in the `minute-coordination` namespace. Verify direct badge Huddles with the [wearer test](onboarding.md#acceptance). The worker finds Conversations and Instance beside its own installation. An ACP process can have a different home directory from the interactive shell.
@@ -62,7 +68,7 @@ flowchart TD
   A -->|Yes| C{"Delegation for this call?"}
   C -->|No| D["Check selected profile and voice routing"]
   C -->|Yes| E{"Room and targeted post saved?"}
-  E -->|No| F["Check interrupted turns, parser, grants and enrollment"]
+  E -->|No| F["Check interrupted turns, tool decisions, grants and enrollment"]
   E -->|Yes| G{"Two distinct replies?"}
   G -->|No| H["Inspect worker paths, session bindings and peer permissions"]
   G -->|Yes| I{"Both results spoken?"}

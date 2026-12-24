@@ -17,7 +17,7 @@ test('work inquiries only read verified state in every phase', async()=>{
    const job=phase?{id:'one',phase,at:Date.now(),message:'build clock',reply:'Clock ready.'}:undefined
    let loads=0
    const box={load:async()=>{loads++;return {job}},save:async()=>assert.fail(user)}
-   const line=await route(user,box,{source:'mic',current:()=>true,draft:()=>assert.fail(user)})
+   const line=await route({action:'get_task_status',targets:[]},box,{source:'mic',current:()=>true,draft:()=>assert.fail(user)})
    assert.equal(loads,1,user)
    assert.ok(line,user)
    assert.doesNotMatch(line,/confirm send|say ask|say agent status/i,user)

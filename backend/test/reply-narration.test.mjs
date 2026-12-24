@@ -35,7 +35,8 @@ test('spoken answers require exact narration, current scope and full rendering',
     }
     const gate={reset(){},push:pcm=>({pcm,onset:false,speaking:false})}
     const live=liveConversation({scoped:true,duplex:true,adaptive:true,narrate,gate,create,
-      box:{events},route,log:()=>{},send:async()=>({})})
+      box:{events,directory:async()=>({incoming:['Envy']})},route,
+      plan:async text=>({action:text==='Confirm reply.'?'confirm_reply':'draft_reply',body:'green.',targets:[]}),log:()=>{},send:async()=>({})})
     const emit=(type,delta)=>sockets.at(-1).emit('event',{type:'session.'+type,delta})
     let frames=0,previous=0,repeats=0
     const step=(ms=20,control=previous&&mode!=='missing'?2:0)=>{

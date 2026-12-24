@@ -27,7 +27,7 @@ class Tests(unittest.TestCase):
             binding=Path(root)/'session'
             for method in ['session/new','session/load']:
                 p=exchange()
-                self.assertEqual(wrath.run_agent(p,'hello',binding),'Clock ready.')
+                self.assertEqual(wrath.run_agent(p,'hello',binding,'Wrath','/peer'),'Clock ready.')
                 frames=list(map(json.loads,p.stdin.getvalue().splitlines()))
                 self.assertEqual(frames[1]['method'],method)
                 self.assertEqual(frames[2]['params']['sessionId'],'s1')
@@ -36,11 +36,11 @@ class Tests(unittest.TestCase):
     def test_wrong_instance(self):
         p=exchange(title='Other')
         with TemporaryDirectory() as root, self.assertRaises(RuntimeError):
-            wrath.run_agent(p,'hello',Path(root)/'session')
+            wrath.run_agent(p,'hello',Path(root)/'session','Wrath','/peer')
         self.assertNotIn('session/prompt',p.stdin.getvalue())
     def test_unverified_terminal(self):
         with TemporaryDirectory() as root, self.assertRaises(RuntimeError):
-            wrath.run_agent(exchange(stop='cancelled'),'hello',Path(root)/'session')
+            wrath.run_agent(exchange(stop='cancelled'),'hello',Path(root)/'session','Wrath','/peer')
 
     def test_pinned_peer(self):
         peer=dict(HostName=wrath.SERVER,ID='unit',DNSName='amplifier-srv-01.test.ts.net.',
@@ -69,19 +69,6 @@ class Tests(unittest.TestCase):
 
 
 class RemoteTests(unittest.TestCase):
-    def test_paired_voice_body(self):
-        from paired_acp import spoken_body
-        self.assertEqual(spoken_body('Roy Mustang', 'Mustang what is the current state?'),
-                         'what is the current state?')
-        for title, body in [('Roy Mustang', 'Mustang, reply with ready'),
-                            ('Maes Hughes', 'Hughes to reply with ready'),
-                            ('Olivier Mira Armstrong', 'Mira Armstrong: reply with ready'),
-                            ('Olivier Mira Armstrong', 'reply with ready')]:
-            self.assertEqual(spoken_body(title, body), 'reply with ready')
-        for text in ('Mustang.', 'Mustang or Envy, hello', 'Mustang and Envy, hello'):
-            with self.assertRaises(ValueError):
-                spoken_body('Roy Mustang', text)
-
     def test_require_live_identity(self):
         import paired_acp
         peer = SimpleNamespace(url='wss://local.invalid:9000/api/v1/acp', pin='pin', title='Roy Mustang')
@@ -126,6 +113,21 @@ class RemoteTests(unittest.TestCase):
 
 
 class TaskTests(unittest.TestCase):
+    def test_publish_retries_only_the_receipt(self):
+        job=dict(id='test',action='request_agent_task',participants=[dict(name='Fixture',pin='pin')],body='calculate')
+        with TemporaryDirectory() as root, patch.object(wrath,'ROOT',Path(root)), \
+                patch.object(wrath,'dispatch',return_value='Computed.') as dispatch, \
+                patch.object(wrath,'api',side_effect=[TimeoutError(),ConnectionError(),dict(ok=True)]) as api, \
+                patch.object(wrath.time,'sleep'):
+            with wrath.journal() as db:
+                db.execute('INSERT INTO jobs VALUES(?,NULL)',(job['id'],))
+            self.assertTrue(wrath.finish(job))
+            dispatch.assert_called_once()
+            self.assertEqual([call.args[0] for call in api.call_args_list],
+                             [dict(op='finish',id='test',reply='Computed.')]*3)
+            with wrath.journal() as db:
+                self.assertEqual(list(db.execute('SELECT * FROM jobs')),[])
+
     def test_task_requires_direction_and_assignment(self):
         org = dict(assignments=[dict(active=True, audience=dict(kind='owner'), id='operational-coordination')],
                    relationships=[dict(active=True,send=True,receive=False,peer_agent_id='p',
@@ -141,7 +143,7 @@ class TaskTests(unittest.TestCase):
             binding=Path(root)/'session'
             binding.write_text('old')
             proc=exchange()
-            self.assertIn('approval',wrath.run_agent(proc,'make a plan',binding,task=True))
+            self.assertIn('approval',wrath.run_agent(proc,'make a plan',binding,'Wrath','/peer',task=True))
             self.assertIn('session/new',proc.stdin.getvalue())
             self.assertNotIn('session/load',proc.stdin.getvalue())
             self.assertEqual(binding.read_text(),'old')
