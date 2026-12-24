@@ -87,7 +87,7 @@ server.on('upgrade',(req,socket,head)=>{
     let last=start,count=0,echo:Echo|undefined,agent:ReturnType<typeof conversation>|ReturnType<typeof liveConversation>|undefined
     let processed=0,cuts=0,longest=0,slowest=0,previous=start
     const order=new BatchOrder()
-    const refs=new Playout(adaptive?0:lead,silence)
+    const refs=duplex?undefined:new Playout(adaptive?0:lead,silence)
     const first=voiceFailure((event:string,frames:number,quietMs:number)=>
       console.info('voice first observation',event,frames,quietMs))
     const observe=(event:string)=>first(event,count,Date.now()-last)
@@ -143,12 +143,12 @@ server.on('upgrade',(req,socket,head)=>{
         for(const {control,pcm,evidence} of unpack(packet,batched,compact,duplex)){
           if(terminal){responses.push(convert(empty,true));continue}
           if(control&1)echo?.cut()
-          const clean=echo?.frame(pcm,refs.reference(control))??pcm
+          const clean=echo&&refs?echo.frame(pcm,refs.reference(control)):pcm
           const [flags,frame]=agent.step(Buffer.concat([Buffer.of(control&255),clean]),echo?.candidate??undefined,control,evidence)
           if(replay&&Number(flags)&8)cuts++
           const output=Buffer.concat([Buffer.of(Number(flags)),frame as Buffer])
           const wire=duplex&&!check?speakerBlock(output):compact?convert(output,true):output
-          refs.push(compact?convert(wire,false).subarray(1):frame as Buffer)
+          refs?.push(compact?convert(wire,false).subarray(1):frame as Buffer)
           responses.push(wire)
           terminal=!!(Number(flags)&4)
         }
