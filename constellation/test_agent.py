@@ -184,3 +184,39 @@ class Protocol(unittest.TestCase):
             self.assertEqual(call.await_count, 1)
         self.assertNotIn('secret', str(self.frames))
         self.assertFalse(self.gateway.asked)
+
+    def test_orientation_is_not_part_of_command(self):
+        self.ask('/tools\n\n[Conversation orientation]\nprivate context\n[/Conversation orientation]')
+        self.agent.pool.submit(lambda: None).result(timeout=2)
+        self.assertIn('No connected tools', self.frames[-2]['params']['update']['content']['text'])
+        self.assertEqual(self.agent.history(self.session)[-1][0], '/tools')
+        self.assertFalse(self.gateway.asked)
+
+    def test_companion_call_injected_without_static_configuration(self):
+        import uuid
+        import huddles
+        from unittest.mock import AsyncMock
+        (self.home/'config.json').write_text('{"config":{"tool_connections":[]}}')
+        (self.home/'companion-origin').write_text('https://example.org')
+        server = dict(name='companion', type='http', url=f'https://example.org/api/v1/companion/calls/{uuid.uuid4()}/mcp',
+                      headers=[dict(name='Authorization',value='Bearer private-test-value')])
+        self.send('session/new',cwd=self.workspace,mcpServers=[server])
+        self.session=self.frames[-1]['result']['sessionId']
+        approvals=[]
+        def answer(frame):
+            self.frames.append(frame)
+            if frame.get('method')=='session/request_permission':
+                approvals.append(frame['params']['toolCall'])
+                self.agent.handle(dict(jsonrpc='2.0',id=frame['id'],result=dict(outcome=dict(outcome='selected',optionId='once'))))
+        self.agent.emit=answer
+        results=[dict(installations=[dict(id='minute')]),dict(roster=dict(items=[dict(id='r',label='Roy Mustang')]))]
+        with patch('connected_tools.invoke',new=AsyncMock(side_effect=['Tool response: '+json.dumps(x) for x in results])):
+            self.ask(huddles.REQUEST+'job; '+huddles.SOURCE+json.dumps([dict(role='user',text='List Huddle peers.')])+
+                '\n\nRecent conversation,'+'history'*1200)
+            self.agent.pool.submit(lambda:None).result(timeout=3)
+        self.assertEqual(len(approvals),2)
+        self.assertEqual(approvals[0]['status'],'pending')
+        self.assertEqual(approvals[0]['rawInput'],dict(server='companion',tool='companion_huddles',arguments={}))
+        self.assertIn('Roy Mustang',self.agent.history(self.session)[-1][1])
+        self.assertNotIn('private-test-value',str(self.frames))
+        self.assertFalse(self.gateway.asked)

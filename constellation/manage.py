@@ -67,21 +67,21 @@ def set_config(root, row, state, candidate):
 
 
 def install_backend(root):
-    for name in ('directory.py', 'minute_memory.py', 'connected_tools.py', 'sync.py', 'agent.py'):
+    for name in ('directory.py', 'minute_memory.py', 'huddles.py', 'connected_tools.py', 'sync.py', 'agent.py'):
         replace(HOME / 'bin' / name, Path(__file__).with_name(name).read_bytes())
     replace(HOME / 'observatory.json', json.dumps({'home': str(root)}).encode())
 
 
 def backup_backend(backup):
     backup.mkdir(mode=0o700)
-    for name in ('agent.py', 'directory.py', 'minute_memory.py', 'connected_tools.py', 'sync.py', '../observatory.json'):
+    for name in ('agent.py', 'directory.py', 'minute_memory.py', 'huddles.py', 'connected_tools.py', 'sync.py', '../observatory.json'):
         source = HOME / 'bin' / name
         if source.exists():
             shutil.copyfile(source, backup / source.name)
 
 
 def restore_backend(backup):
-    for name in ('agent.py', 'directory.py', 'minute_memory.py', 'connected_tools.py', 'sync.py', '../observatory.json'):
+    for name in ('agent.py', 'directory.py', 'minute_memory.py', 'huddles.py', 'connected_tools.py', 'sync.py', '../observatory.json'):
         target = HOME / 'bin' / name
         saved = backup / target.name
         if saved.exists():

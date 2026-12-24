@@ -13,6 +13,7 @@ import time
 import uuid
 
 import connected_tools
+import huddles
 import directory
 import minute_memory
 
@@ -92,7 +93,8 @@ class Agent:
             if cancel.is_set():
                 return False
             self.permissions[ident] = (ready, False)
-            call = dict(toolCallId=ident, title=f'{name} / {tool}', kind='other', rawInput=args)
+            call = dict(toolCallId=ident, title=f'{name} / {tool}', kind='other', status='pending',
+                        rawInput=dict(server=name, tool=tool, arguments=args))
             options = [dict(optionId='once', name='Allow once', kind='allow_once'),
                        dict(optionId='deny', name='Reject', kind='reject_once')]
             self.emit(dict(jsonrpc='2.0', id=ident, method='session/request_permission',
@@ -128,7 +130,7 @@ class Agent:
                     return self.error(ident, 'Expected one ACP v1 initialization')
                 self.initialized = True
                 return self.send(ident, dict(protocolVersion=1, agentCapabilities={'loadSession': True, 'mcpCapabilities': {'http': True}},
-                    agentInfo=dict(name='miss-minute-eve', title='Miss Minute', version='0.3.0')))
+                    agentInfo=dict(name='miss-minute-eve', title='Miss Minute', version='0.4.0')))
             if not self.initialized:
                 return self.error(ident, 'Initialize first')
             if method in ('session/new', 'session/load'):
@@ -167,6 +169,16 @@ class Agent:
             # Only the operator's configured instructions are forwarded below.
             if question.startswith('[Configured agent instance context]'):
                 question = question.partition('\n[/Configured agent instance context]\n')[2].strip()
+            if question.endswith('[/Conversation orientation]'):
+                question = question.rpartition('\n\n[Conversation orientation]\n')[0].strip()
+            context = None
+            if 'companion' in self.connections[sid]:
+                try:
+                    question, context = huddles.unpack(question)
+                    if context:
+                        context['call'] = self.connections[sid]['companion'][0].split('/')[-2]
+                except (ValueError, TypeError, KeyError, IndexError):
+                    return self.error(ident, 'Invalid Companion context')
             if not question or len(question.encode()) > 3000:
                 return self.error(ident, 'Expected 1 to 3000 UTF-8 bytes')
             key = str(uuid.uuid4())
@@ -199,13 +211,18 @@ class Agent:
             cancel = self.pending[sid] = threading.Event()
             local = 'directory' if directory.inquiry(question) else (
                 'memory' if minute_memory.parse(question) else None)
-            if connected_tools.COMMAND.match(question):
+            if context and ('peer' in context or re.search(r'\bhuddles?\b', question, re.I)):
+                local = 'huddle'
+            elif not context and connected_tools.COMMAND.match(question):
                 local = 'tools'
-            self.pool.submit(self.perform, ident, sid, key, question if local else guidance + message, cancel, local)
+            self.pool.submit(self.perform, ident, sid, key, question if local else guidance + message, cancel, local, context)
 
-    def perform(self, ident, sid, key, message, cancel, local):
+    def perform(self, ident, sid, key, message, cancel, local, context=None):
         try:
-            if local == 'tools':
+            if local == 'huddle':
+                answer = connected_tools.companion(self.home, self.connections[sid], context, message,
+                    lambda *args: self.approve(sid, cancel, *args), cancel)
+            elif local == 'tools':
                 answer = connected_tools.answer(self.home, self.connections[sid], message,
                     lambda *args: self.approve(sid, cancel, *args), cancel)
             elif local == 'memory':

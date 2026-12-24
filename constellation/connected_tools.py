@@ -1,8 +1,11 @@
 """Session-local HTTP MCP. Credentials never enter Eve or the turn database."""
 import asyncio
+import huddles
 import json
 import re
 import sys
+import subprocess
+import uuid
 from urllib.parse import urlsplit
 
 COMMAND = re.compile(r'^/(tools|call)(?:\s+|$)')
@@ -20,6 +23,9 @@ def configured(home, servers):
         name = server['name']
         if server['type'] != 'http' or name in result:
             raise ValueError
+        if name == 'companion' and (home / 'companion-origin').exists():
+            result[name] = huddles.endpoint(home, server)
+            continue
         if name not in registered:
             continue  # Instance continuity and client descriptors confer no authority here.
         spec = registered[name]
@@ -53,6 +59,8 @@ async def invoke(home, endpoint, tool, args, cancelled):
                 if cancelled.is_set():
                     return 'Cancelled.'
                 result = await session.call_tool(tool, args)
+                if tool in huddles.TOOLS and not result.isError and result.structuredContent is not None:
+                    return 'Tool response: ' + json.dumps(result.structuredContent)
                 text = '\n'.join(c.text for c in result.content if c.type == 'text')
                 return ('Tool error: ' if result.isError else 'Tool response: ') + (
                     text or json.dumps(result.structuredContent) if text or result.structuredContent else 'No text returned.')
@@ -74,6 +82,8 @@ def answer(home, servers, message, approve, cancelled):
                 raise ValueError
         except (IndexError, ValueError):
             return 'Use /call connection tool {"argument":"value"}'
+        if name == 'companion' and tool not in huddles.TOOLS:
+            return 'Only Huddle tools are available on this connection.'
         if not approve(name, tool, args) or cancelled.is_set():
             return 'Permission not granted. Nothing called.'
     async def run():
@@ -82,3 +92,30 @@ def answer(home, servers, message, approve, cancelled):
         return asyncio.run(run())[:4000]
     except Exception:
         return 'Tool outcome unverified. Check the server before retrying.'
+
+def companion(home, servers, context, message, approve, cancelled):
+    def call(tool, args):
+        if tool not in huddles.TOOLS or cancelled.is_set() or not approve('companion', tool, args):
+            raise PermissionError
+        if cancelled.is_set():
+            raise PermissionError
+        async def run():
+            return await asyncio.wait_for(invoke(home, servers['companion'], tool, args, cancelled), 30)
+        result = asyncio.run(run())
+        if not result.startswith('Tool response: '):
+            raise RuntimeError
+        return json.loads(result.removeprefix('Tool response: '))
+    try:
+        def notify(room, post, peers):
+            worker = home.parents[1]/'miss-minute-constellation-agent'
+            handler = worker/'scripts/huddle_delivery.py'
+            if not handler.is_file() or cancelled.is_set():
+                return
+            subprocess.Popen([worker/'.acp-venv/bin/python', '-B', handler, str(uuid.UUID(room)),
+                              str(uuid.UUID(post)), *peers], cwd=worker, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return huddles.coordinate(context, message, call, notify)
+    except PermissionError:
+        return 'Huddle permission was not granted.'
+    except Exception:
+        return 'Huddle outcome unverified. Check the room before retrying.'

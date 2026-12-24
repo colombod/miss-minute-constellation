@@ -152,3 +152,44 @@ This is foreground ACP work. It does not queue scheduler jobs, create native wor
 records, or enable direct Work Relay access. The response is the peer's report,
 not independent verification of external effects. Check the peer before retrying
 a timed-out request. Ordinary messages retain their existing conversation session.
+
+## Conversations Huddles
+
+The paired Constellation installation uses [Conversations Huddles](https://github.com/microsoft/amplifier-constellation-conversations/blob/main/docs/huddles.md).
+The existing badge directory and the Huddle roster have different scopes.
+This setup enrolls Miss Minute, Roy Mustang and Hawkeye in the private
+`minute-coordination` namespace. Check the existing contact IDs and labels
+before setup. This deployment uses `minute`, `roy` and `default` respectively.
+
+- In a Companion call, say “List Huddle peers” or “Huddle with Roy and Hawkeye
+  about how to check speaker quality.” Only the topic is shared. The adapter
+  uses the current call's HTTP MCP descriptor and exact human delegation.
+  It accepts the five Companion Huddle tools on the enrolled HTTPS host.
+  Room membership does not authorize work. A saved post does not prove delivery.
+- On Wi-Fi Live, say “Tell Hawkeye, huddle about a short microphone check.”
+  Address one authorized peer. The signed, claimed gateway dispatch provides
+  the external source. The holder is identified by possession of the paired
+  badge. The worker verifies the peer receipt and the room's returned outcome
+  before handing the answer back to the normal Live and inbox path.
+- Meeting an existing Huddle invitation does not create an ACP session.
+  The connector requires an existing peer session and current voice and
+  coordination grants. Replies are conversational, with no new tool grants.
+  A stopped room prevents further posts. An uncertain request remains pending
+  in the private worker receipt ledger. Inspect the room before retrying.
+
+Install the HTTP MCP dependencies above. Update the agent and worker together,
+including `constellation/huddles.py` in the Instance bin directory,
+`constellation/enroll_huddles.py` in the worker constellation directory and
+`scripts/huddle_delivery.py` in the worker scripts directory. The worker needs
+its existing paired ACP environment. Run `python3 constellation/enroll_huddles.py
+"$HOME/.local/share/agent-conversations" "$MM"` on the host with the correct
+contact bindings. It checks existing registrations and keeps scoped credentials
+in the host's private secrets directory. Never copy tokens into prompts.
+The Conversations host-wide Companion switch must be enabled by its owner.
+No external commands are necessary. Start a fresh call to acquire a scoped
+descriptor. Normal Eve conversations continue without one.
+
+To disable, stop the affected rooms, disable the installation bindings using
+the Conversations admin API and restore the previous adapter and worker files.
+Restore the original host switch only if no other deployment depends on it.
+Preserve the credential and receipt directories for reconciliation.
