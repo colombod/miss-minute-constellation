@@ -108,3 +108,47 @@ On the target 1.85B, application **0.8.0-rc2** matched the flashed bytes. The pr
 The operator changed only the display setting using the same authenticated configuration operations as Observatory. The production gateway returned the matching counts, and the original display was restored. The signed-in browser loaded and validated revision 11. The linked Instance showed the private assignment and directional relationships. This check did not start a voice conversation, send a job, enable incoming messages, or prove shared personal memory.
 
 Firmware SHA-256 `a76ddcf9af69bd0c451b883169a60dda4062a685ad3541903cfa044afc0cdafc`. Machine names, session identifiers and credentials are omitted.
+
+## Connected tools in Talk
+
+The Eve adapter advertises HTTP MCP. Configure **HTTP MCP connections** in Instance
+advanced settings and grant the connecting ACP client `acp` and the appropriate
+`tools:use` scope. Reconnect after edits. Use the installed workspace. The adapter
+matches the connection name, URL and header names to the local configuration.
+Use HTTPS or loopback HTTP. Client-only endpoints cannot be called.
+
+- `/tools` lists connections available to this session.
+- `/tools reports` lists the first page of tool names on the reports connection.
+- `/call reports summary {"week":4}` requests one call through ACP permission policy.
+
+Instance automatic approval can decide without prompting. With Ask, use a client
+that displays permission requests. Denial or timeout prevents the call. A transport
+failure after approval can leave the outcome unknown. Do not blindly retry.
+Tool commands and results are recorded locally like other Talk turns. They are
+excluded from Eve context. Avoid secrets in arguments and results. HTTP credentials
+come from Instance. No MCP credential goes to the wearable.
+
+For an existing installation, copy both agent.py and connected_tools.py into bin
+and install the SDK using the backend interpreter, for example
+`uv pip install --python /usr/bin/python3 --target "$MM/bin/mcp-deps" -r constellation/requirements-mcp.txt`.
+Reconnect the ACP client. No voice gateway redeploy is needed.
+
+## Request foreground work by voice
+
+Say “Tell Hawkeye, new task, plan a morning agenda and report the finish time.”
+The worker checks the existing minute-voice send grant, the Miss Minute owner's
+operational-coordination send assignment and an active owner assignment permitting
+receipt from Miss Minute on the pinned target. Disable the coordination relationship
+to leave ordinary messages available. Remote pairing needs organization read access.
+
+A task gets a fresh ACP session. The request asks for a finished analysis or draft.
+The receiving agent's own tools, credentials and approvals apply. The worker grants
+no permissions. If an interactive request reaches it, it cancels that request and
+reports the blocker. An instruction to avoid external changes is not a sandbox.
+Review standing automatic approvals before authorizing a recipient. Physical
+access to an unlocked paired badge permits requests.
+
+This is foreground ACP work. It does not queue scheduler jobs, create native work
+records, or enable direct Work Relay access. The response is the peer's report,
+not independent verification of external effects. Check the peer before retrying
+a timed-out request. Ordinary messages retain their existing conversation session.

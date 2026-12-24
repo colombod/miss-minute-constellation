@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 
+import connected_tools
 import directory
 import minute_memory
 
@@ -58,6 +59,8 @@ class Agent:
         self.attached = set()
         self.pending = {}
         self.initialized = False
+        self.connections = {}
+        self.permissions = {}
         self.lock = threading.RLock()
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         self.db = sqlite3.connect(home / 'sessions.sqlite3', check_same_thread=False)
@@ -82,9 +85,36 @@ class Agent:
     def history(self, sid, include_local=True):
         return self.db.execute("SELECT question,answer FROM turns WHERE session=? AND (state='done' OR (state='local' AND ?)) ORDER BY seq", (sid, include_local)).fetchall()
 
+    def approve(self, sid, cancel, name, tool, args):
+        ident = str(uuid.uuid4())
+        ready = threading.Event()
+        with self.lock:
+            if cancel.is_set():
+                return False
+            self.permissions[ident] = (ready, False)
+            call = dict(toolCallId=ident, title=f'{name} / {tool}', kind='other', rawInput=args)
+            options = [dict(optionId='once', name='Allow once', kind='allow_once'),
+                       dict(optionId='deny', name='Reject', kind='reject_once')]
+            self.emit(dict(jsonrpc='2.0', id=ident, method='session/request_permission',
+                           params=dict(sessionId=sid, toolCall=call, options=options)))
+        for _ in range(300):
+            if ready.wait(.2) or cancel.is_set():
+                break
+        with self.lock:
+            return self.permissions.pop(ident)[1] and not cancel.is_set()
+
     def handle(self, frame):
         with self.lock:
             ident = frame.get('id')
+            if isinstance(ident, str) and ident in self.permissions and 'method' not in frame:
+                ready, _ = self.permissions[ident]
+                result = frame.get('result')
+                ok = (frame.get('jsonrpc') == '2.0' and 'error' not in frame and isinstance(result, dict)
+                      and result.get('outcome') == {'outcome': 'selected', 'optionId': 'once'})
+                if not ready.is_set():
+                    self.permissions[ident] = (ready, ok)
+                    ready.set()
+                return
             method, p = frame.get('method'), frame.get('params', {})
             sid = p.get('sessionId') if isinstance(p, dict) else None
             if 'id' not in frame:
@@ -97,22 +127,28 @@ class Agent:
                 if self.initialized or p.get('protocolVersion') != 1:
                     return self.error(ident, 'Expected one ACP v1 initialization')
                 self.initialized = True
-                return self.send(ident, dict(protocolVersion=1, agentCapabilities={'loadSession': True},
-                    agentInfo=dict(name='miss-minute-eve', title='Miss Minute', version='0.2.0')))
+                return self.send(ident, dict(protocolVersion=1, agentCapabilities={'loadSession': True, 'mcpCapabilities': {'http': True}},
+                    agentInfo=dict(name='miss-minute-eve', title='Miss Minute', version='0.3.0')))
             if not self.initialized:
                 return self.error(ident, 'Initialize first')
             if method in ('session/new', 'session/load'):
-                if p.get('mcpServers', []) != [] or p.get('cwd') != str(self.home / 'workspace'):
-                    return self.error(ident, 'Use the installed workspace with no client tools')
+                if p.get('cwd') != str(self.home / 'workspace') or self.pending:
+                    return self.error(ident, 'Use the installed workspace with no pending turn')
+                try:
+                    connections = connected_tools.configured(self.home, p.get('mcpServers', []))
+                except (ValueError, TypeError, KeyError, AttributeError, OSError):
+                    return self.error(ident, 'Invalid HTTP MCP configuration')
                 owner = self.gateway.principal
                 if method == 'session/new':
                     sid = str(uuid.uuid4())
                     with self.db:
                         self.db.execute('INSERT INTO sessions VALUES(?,?)', (sid, owner))
+                    self.connections[sid] = connections
                     self.attached.add(sid)
                     return self.send(ident, dict(sessionId=sid))
                 if not isinstance(sid, str) or not self.db.execute('SELECT 1 FROM sessions WHERE id=? AND owner=?', (sid, owner)).fetchone():
                     return self.error(ident, 'Unknown session')
+                self.connections[sid] = connections
                 self.attached.add(sid)
                 for question, answer in self.history(sid):
                     self.chunk(sid, 'user', question)
@@ -163,11 +199,16 @@ class Agent:
             cancel = self.pending[sid] = threading.Event()
             local = 'directory' if directory.inquiry(question) else (
                 'memory' if minute_memory.parse(question) else None)
+            if connected_tools.COMMAND.match(question):
+                local = 'tools'
             self.pool.submit(self.perform, ident, sid, key, question if local else guidance + message, cancel, local)
 
     def perform(self, ident, sid, key, message, cancel, local):
         try:
-            if local == 'memory':
+            if local == 'tools':
+                answer = connected_tools.answer(self.home, self.connections[sid], message,
+                    lambda *args: self.approve(sid, cancel, *args), cancel)
+            elif local == 'memory':
                 answer = minute_memory.answer(self.home, message, 'Observatory Talk')
             elif local:
                 answer = directory.answer(self.home, message)
@@ -196,6 +237,9 @@ class Agent:
                 print('Gateway acknowledgement unverified', file=sys.stderr)
 
     def close(self):
+        with self.lock:
+            for ready, _ in self.permissions.values():
+                ready.set()
         self.pool.shutdown()
         self.db.close()
 

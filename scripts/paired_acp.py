@@ -24,17 +24,28 @@ def spoken_body(title, message):
     return message
 
 
-def verify(peer, context, headers):
+def organization(peer):
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=str(peer.certificate))
+    headers = {'Authorization': 'Bearer ' + peer.token_file.read_text().strip()}
+    return verify(peer, context, headers, organization_only=True)
+
+
+def verify(peer, context, headers, organization_only=False):
     # The inventory observation can lag a device restart. Check live identity
     # and enablement before talking to the peer, even with a saved session.
     url = urlsplit(peer.url)
     client = http.client.HTTPSConnection(url.hostname, url.port, timeout=7, context=context)
     try:
-        client.request('GET', '/api/v1/status', headers=headers)
+        client.request('GET', '/api/v1/organization' if organization_only else '/api/v1/status', headers=headers)
         response = client.getresponse()
         if response.status != 200:
             raise RuntimeError('Cannot verify paired instance')
         data = json.load(response)
+        if organization_only:
+            if data['schema'] != 'agent-instance.organization/1' or data['individual']['id'] != peer.pin:
+                raise RuntimeError('Peer identity changed')
+            return data['organization']
         if (data.get('instance_id') != peer.pin or data.get('name') != peer.title
                 or data.get('enabled') is not True or data.get('setup_complete') is not True):
             raise RuntimeError('Paired instance unavailable')

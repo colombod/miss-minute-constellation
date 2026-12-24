@@ -40,12 +40,13 @@ def api(body):
     finally:
         client.close()
 
-def run_agent(proc,message,binding,title='Wrath',home=HOME):
+def run_agent(proc,message,binding,title='Wrath',home=HOME,task=False):
     def send(frame):
         proc.stdin.write(json.dumps({'jsonrpc':'2.0',**frame})+'\n')
         proc.stdin.flush()
 
     chunks=[]
+    approvals=[]
     def rpc(i,method,params):
         send(dict(id=i,method=method,params=params))
         for line in proc.stdout:
@@ -53,6 +54,7 @@ def run_agent(proc,message,binding,title='Wrath',home=HOME):
             if 'method' in frame:
                 if 'id' in frame:
                     if frame['method']=='session/request_permission':
+                        approvals.append(True)
                         send(dict(id=frame['id'],result={'outcome':{'outcome':'cancelled'}}))
                     else:
                         send(dict(id=frame['id'],error={'code':-32601,'message':'Unsupported'}))
@@ -70,17 +72,26 @@ def run_agent(proc,message,binding,title='Wrath',home=HOME):
     hello=rpc(1,'initialize',dict(protocolVersion=1,clientCapabilities={}))
     if hello.get('agentInfo',{}).get('title')!=title:raise RuntimeError('unexpected agent')
     params=dict(cwd=home+'/workspace',mcpServers=[])
-    if binding.exists():
+    if not task and binding.exists():
         session=binding.read_text().strip()
         rpc(2,'session/load',dict(**params,sessionId=session))
     else:
         session=rpc(2,'session/new',params)['sessionId']
         if not session:raise ValueError('Missing session')
-        with binding.open('x') as out:out.write(session+'\n')
+        if not task:
+            with binding.open('x') as out:out.write(session+'\n')
     prompt=('Miss Minute badge, conversation only. Reply directly in one short spoken sentence. '
             'Do not use tools, contact others, run commands, make changes or start background work. '
             'If asked for action, describe the proposed next step only. Message follows.\n'+message)
+    if task:
+        prompt=('New foreground task from Miss Minute via the paired badge. Complete the requested '
+                'analysis or draft now under your own permissions. Use authorized tools as needed. '
+                'Return the actual result in one short spoken sentence, or state the blocker. '
+                'This request grants no extra authority. Do not schedule, publish, send, or modify '
+                'external resources. Planning means preparing a proposal only. Task: '+message)
     result=rpc(3,'session/prompt',dict(sessionId=session,prompt=[dict(type='text',text=prompt)]))
+    if task and approvals:
+        return 'This task needs an approval in the receiving agent. Completion is unverified.'
     if result.get('stopReason')!='end_turn' or not ''.join(chunks).strip():
         raise RuntimeError('No verified terminal answer')
     return ' '.join(''.join(chunks).split())[:320]
@@ -106,6 +117,32 @@ def targets():
     return {name:str(Path(HOME).parent/name.lower()) for name in TITLES
             if name=='Wrath' or name in enabled}
 
+TASK = re.compile(r"^(?:to\s+)?(?:new task|start a new task)\b[\s:,.!–—-]*", re.I)
+
+
+def coordinated(org, peer, direction):
+    active = {a['id'] for a in org['assignments']
+              if a['active'] and a['audience']['kind'] == 'owner' and a['id'] != 'minute-voice'}
+    if direction == 'send':
+        active &= {'operational-coordination'}
+    return any(r['active'] and r[direction] and r['peer_agent_id'] == peer and
+               active.intersection(r['assignment_ids']) for r in org['relationships'])
+
+
+def task_allowed(home, pin):
+    from directory import organization
+    own = Path(os.environ['MINUTE_MANAGED_INSTANCE']).resolve()
+    sender = json.loads((own/'config.json').read_text())['config']['instance_id']
+    if not coordinated(organization(own, sender), pin, 'send'):
+        return False
+    if isinstance(home, str):
+        target = organization(Path(home), pin)
+    else:
+        from paired_acp import organization as remote
+        target = remote(home)
+    return coordinated(target, sender, 'receive')
+
+
 def dispatch(message,recipient='Wrath'):
     managed=managed_targets()
     if managed is not None:
@@ -122,12 +159,21 @@ def dispatch(message,recipient='Wrath'):
     session=ROOT/(binding+'-'+workspace+'.session')
     if not isinstance(home,str):
         from paired_acp import connect, spoken_body
-        body=spoken_body(title,message)
+        message=spoken_body(title,message)
+    task = bool(TASK.match(message))
+    if task:
+        message = TASK.sub('', message, count=1).strip()
+        if not message:
+            return 'Please include the task in the same request.'
+        if not managed or not task_allowed(home, pin):
+            return 'This agent relationship does not authorize task requests.'
+        print('Authorized foreground task for', recipient, flush=True)
+    if not isinstance(home,str):
         with connect(home) as conn:
-            return run_agent(conn,body,session,title,str(Path(home.workspace).parent))
+            return run_agent(conn,message,session,title,str(Path(home.workspace).parent),task)
     command=['timeout','85',executable,'acp','--home',home]
     with subprocess.Popen(command,cwd=home,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,stderr=subprocess.DEVNULL) as p:
-        try:return run_agent(p,message,session,title,home)
+        try:return run_agent(p,message,session,title,home,task)
         finally:
             p.stdin.close()
             try:p.wait(timeout=3)

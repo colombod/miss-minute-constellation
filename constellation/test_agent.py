@@ -156,3 +156,31 @@ class Protocol(unittest.TestCase):
             claim.return_value = dict(id=job['id'], recipient='Flask')
             with self.assertRaises(ValueError):
                 wrath.receive(json.dumps(job))
+
+    def test_connected_tools(self):
+        import connected_tools
+        url = 'http://127.0.0.1:9901/mcp'
+        spec = dict(name='demo', url=url, header_secrets={'Authorization':'test'})
+        (self.home/'config.json').write_text(json.dumps(dict(config=dict(tool_connections=[spec]))))
+        server = dict(name='demo', type='http', url=url, headers=[dict(name='Authorization', value='secret')])
+        with self.assertRaises(ValueError):
+            connected_tools.configured(self.home, [dict(server, url='https://other.invalid')])
+        self.send('session/new', cwd=self.workspace, mcpServers=[server])
+        self.session = self.frames[-1]['result']['sessionId']
+        with patch.object(connected_tools, 'invoke', return_value='result') as call:
+            def respond(frame):
+                self.frames.append(frame)
+                if frame.get('method') == 'session/request_permission':
+                    self.agent.handle(dict(jsonrpc='2.0', id=frame['id'],
+                        result=dict(outcome=dict(outcome='selected', optionId=decision))))
+            self.agent.emit = respond
+            for decision in ('deny','once'):
+                self.ask('/call demo example {}')
+                self.agent.pool.submit(lambda: None).result(timeout=2)
+                self.assertEqual(call.await_count, int(decision=='once'))
+            self.send('session/load', cwd=self.workspace, sessionId=self.session, mcpServers=[])
+            self.ask('/call demo example {}')
+            self.agent.pool.submit(lambda: None).result(timeout=2)
+            self.assertEqual(call.await_count, 1)
+        self.assertNotIn('secret', str(self.frames))
+        self.assertFalse(self.gateway.asked)

@@ -115,7 +115,7 @@ Incoming speech requires a badge that advertises event support. The event store 
 
 Keep the [Tailscale bridge](../docs/constellation.md#running-the-bridge) and its existing port, tag, peer identity and worker role. Install the updated worker before enabling additional destinations. For a legacy deployment, set `MINUTE_RECIPIENTS=Envy,Flask,Winry` or a subset on both the worker's user service and gateway. The signed job identifier and text digest must match an atomic claim. The worker takes the recipient only from the authenticated claim response. An old worker cannot claim additional destinations. The installed title for Winry is **Winry Rockbell**. Each agent has its own saved session per workspace.
 
-The existing worker expects a fixed server, account and installation layout. Review those bindings before adapting it to another deployment. The worker requests conversation only and denies interactive approvals. Existing server-side grants still apply. Keep higher-risk tools outside the connected agents' standing permissions.
+The existing worker expects a fixed server, account and installation layout. Review those bindings before adapting it to another deployment. Ordinary messages request conversation only. [Explicit foreground tasks](../docs/observatory.md#request-foreground-work-by-voice) require additional coordination relationships. The worker cannot grant interactive approvals. Existing server-side grants still apply. Keep higher-risk tools outside the connected agents' standing permissions.
 
 ### Use an existing Tailscale SSH connection
 

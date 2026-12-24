@@ -123,4 +123,27 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual(frames[-1]['result']['outcome']['outcome'], 'cancelled')
 
 
+
+
+class TaskTests(unittest.TestCase):
+    def test_task_requires_direction_and_assignment(self):
+        org = dict(assignments=[dict(active=True, audience=dict(kind='owner'), id='operational-coordination')],
+                   relationships=[dict(active=True,send=True,receive=False,peer_agent_id='p',
+                                       assignment_ids=['operational-coordination'])])
+        self.assertTrue(wrath.coordinated(org,'p','send'))
+        self.assertFalse(wrath.coordinated(org,'p','receive'))
+        self.assertFalse(wrath.coordinated(org,'other','send'))
+        org['assignments'][0]['active']=False
+        self.assertFalse(wrath.coordinated(org,'p','send'))
+
+    def test_fresh_task_with_permission(self):
+        with TemporaryDirectory() as root:
+            binding=Path(root)/'session'
+            binding.write_text('old')
+            proc=exchange()
+            self.assertIn('approval',wrath.run_agent(proc,'make a plan',binding,task=True))
+            self.assertIn('session/new',proc.stdin.getvalue())
+            self.assertNotIn('session/load',proc.stdin.getvalue())
+            self.assertEqual(binding.read_text(),'old')
+
 if __name__=='__main__':unittest.main()

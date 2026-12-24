@@ -87,8 +87,14 @@ def install(root, binary, token, isolated, standalone=False):
     (HOME / 'bin').mkdir()
     shutil.copy(binary, HOME / 'bin/agent-instance')
     shutil.copyfile(Path(__file__).with_name('agent.py'), HOME / 'bin/agent.py')
+    shutil.copyfile(Path(__file__).with_name('connected_tools.py'), HOME / 'bin/connected_tools.py')
     shutil.copyfile(Path(__file__).with_name('directory.py'), HOME / 'bin/directory.py')
     shutil.copyfile(Path(__file__).with_name('minute_memory.py'), HOME / 'bin/minute_memory.py')
+    if shutil.which('uv'):
+        run('uv', 'pip', 'install', '--python', sys.executable, '--target', HOME / 'bin/mcp-deps',
+            '-r', Path(__file__).with_name('requirements-mcp.txt'))
+    else:
+        print('Install requirements-mcp.txt into bin/mcp-deps before enabling HTTP MCP.', file=sys.stderr)
     write('observatory.json', {'home': str(root)})
     with (HOME / 'secrets/minute.token').open('x') as out:
         out.write(gateway.token)

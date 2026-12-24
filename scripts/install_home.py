@@ -17,7 +17,7 @@ def bundle():
     session=PRIVATE/('wrath-'+worker.split(b'.')[2].decode()+'.session')
     files={'.private/wrath.token':worker}
     if session.exists():files['.private/import-session']=session.read_bytes()
-    for path in ['scripts/wrath.py','constellation/directory.py','home/miss-minute-constellation.service']:
+    for path in ['scripts/wrath.py','scripts/paired_acp.py','constellation/directory.py','home/miss-minute-constellation.service']:
         files[path]=(ROOT/path).read_bytes()
     out=io.BytesIO()
     with tarfile.open(fileobj=out,mode='w:gz') as archive:
