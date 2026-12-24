@@ -11,7 +11,7 @@ Read the row for the interface you are using. Each test has its own success cond
 | Private connector, Roy and Hawkeye | **Passed in isolation** | A separate Conversations server created a test room. Both real peer sessions supplied playback criteria. The connector recorded both replies and outcomes. No live browser source or browser playback was verified in this test. |
 | MCP tool access | **Passed in a fixture** | A scoped test Instance listed and called a tool after approval. Rejection produced zero tool calls. An injected Companion descriptor was visible on the deployed Instance and absent from a separate session without it. |
 | Native browser voice connection | **Passed** | Edge opened a live call to Miss Minute. The host supplied a tool connection and recorded speech. This establishes connectivity only. |
-| Native browser, two-peer Huddle | **Unverified** | See the browser trace below. |
+| Native browser, two-peer Huddle | **Passed on the installed host** | The France call produced two peer posts, two stored outcomes and a recorded spoken answer naming both peers. |
 | New background work or permission to change external systems | **Outside this test** | A spoken response, room receipt or successful lookup cannot establish delegated execution. |
 
 ## Browser trace
@@ -33,7 +33,11 @@ For browser calls, configure the Conversations voice provider separately from th
 
 > Miss Minute supports Constellation Huddles with Roy Mustang and Hawkeye (Hawk Eye) through her connected backend. Starting a huddle requires delegating the caller’s exact new request to the backend. Only the returned Huddle reports establish what each peer said.
 
-This description guides the voice model. It cannot force delegation or grant permissions. Check the actual transcript before troubleshooting peer routing. Stop the call if the request is missing.
+This description guides the voice model. It cannot force delegation or grant permissions. Check the actual transcript before troubleshooting peer routing. Using full names helped in this run. Stop the call if the request is missing.
+
+5. The Italy request reached the adapter. A wording mismatch blocked the first attempt. The retry opened the room, but delivery required manual intervention. Both results were stored and the provider rejected voice updates. The Portugal retry exposed a punctuation-only interruption and the same delivery problem. Neither counts as a pass.
+6. Reproducing the worker inside Instance showed that its private home directory hid the expected connection file. The worker now resolves the installed sibling services directly. Miss Minute waits for verified replies in the original turn. Punctuation alone stays local.
+7. **Passing run** — Edge with Volt 476P selected as the Mac default input and output. The caller requested a Huddle with Roy Mustang and Hawkeye about the capital of France. The worker delivered automatically. Roy posted “Paris is the capital of France.” Hawkeye posted “The capital of France is Paris.” Both outcomes returned to the originating conversation. System audio captured Miss Minute attributing and speaking both answers. Roy sounded like “Rory” in playback. This verifies browser audio output, without testing the physical headphones or badge.
 
 ## How to verify a browser run
 

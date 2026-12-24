@@ -14,7 +14,9 @@ import wrath
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'constellation'))
 from enroll_huddles import request
 
-ROOT = Path.home()/'.local/share/agent-conversations'
+# Instance gives ACP a private HOME. Use the installed worker's siblings.
+SHARE = Path(__file__).resolve().parents[2]
+ROOT = SHARE/'agent-conversations'
 NAMESPACE = 'minute-coordination'
 PEERS = {'roy': 'Roy', 'hawkeye': 'Hawkeye'}
 
@@ -80,15 +82,20 @@ def connection(home):
 
 def main(room, message):
     os.umask(0o077)
-    home = Path.home()/'.local/share/agent-instance/miss-minute-test'
+    home = SHARE/'agent-instance/miss-minute-test'
     os.environ['MINUTE_MANAGED_INSTANCE'] = str(home)
     api = connection(home)
     def run(peer):
-        deliver(room, message, peer, api, ask, wrath.ROOT/'huddle-receipts.sqlite3')
+        return deliver(room, message, peer, api, ask, wrath.ROOT/'huddle-receipts.sqlite3')
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(run, peer) for peer in PEERS if peer in sys.argv[3:]]
-        for f in futures:
-            f.result()
+        futures = {peer: pool.submit(run, peer) for peer in PEERS if peer in sys.argv[3:]}
+        replies = {}
+        for peer, future in futures.items():
+            try:
+                replies[peer] = future.result()
+            except Exception as exc:
+                print(peer, type(exc).__name__, file=sys.stderr)
+        print(json.dumps(replies))
 
 
 BADGE = re.compile(r'^(?:mustang[,:. ]+)?(?:to )?(?:start a )?huddle (?:about|on) (.+)$', re.I | re.S)

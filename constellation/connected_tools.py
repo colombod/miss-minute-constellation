@@ -111,9 +111,19 @@ def companion(home, servers, context, message, approve, cancelled):
             handler = worker/'scripts/huddle_delivery.py'
             if not handler.is_file() or cancelled.is_set():
                 return
-            subprocess.Popen([worker/'.acp-venv/bin/python', '-B', handler, str(uuid.UUID(room)),
-                              str(uuid.UUID(post)), *peers], cwd=worker, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            # Keep delivery inside the originating turn. Background children
+            # can be lost when the per-turn ACP process exits.
+            try:
+                result = subprocess.run(
+                    [worker/'.acp-venv/bin/python', '-B', handler, str(uuid.UUID(room)),
+                     str(uuid.UUID(post)), *peers], cwd=worker, stdin=subprocess.DEVNULL,
+                    capture_output=True, text=True, timeout=90, check=True)
+                if result.stderr:
+                    print('Huddle worker reported a delivery issue', file=sys.stderr)
+                return json.loads(result.stdout.splitlines()[-1])
+            except (OSError, subprocess.SubprocessError, ValueError, IndexError) as exc:
+                print('Huddle delivery unverified:', type(exc).__name__, file=sys.stderr)
+                return {}
         return huddles.coordinate(context, message, call, notify)
     except PermissionError:
         return 'Huddle permission was not granted.'

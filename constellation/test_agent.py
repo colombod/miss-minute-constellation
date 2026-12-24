@@ -70,6 +70,15 @@ class Protocol(unittest.TestCase):
         self.attach()
         self.assertEqual(self.agent.history(self.session), [('hello','assistant answer')])
 
+    def test_companion_punctuation_stays_local(self):
+        import huddles
+        self.agent.connections[self.session] = {'companion': ('https://example.invalid/calls/id/mcp', {})}
+        self.ask(huddles.REQUEST + 'd; ' + huddles.SOURCE +
+                 json.dumps([dict(role='user', text='.')]) + '\n\nRecent conversation,')
+        self.agent.close()
+        self.assertEqual(self.gateway.asked, [])
+        self.assertEqual(self.frames[-1]['result']['stopReason'], 'end_turn')
+
     def test_restart_and_isolation(self):
         self.ask('first message')
         self.agent.close()

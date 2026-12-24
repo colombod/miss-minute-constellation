@@ -42,7 +42,7 @@ flowchart TB
   H -->|Outcome tied to original request| C
 ```
 
-For **“Huddle with Roy and Hawk Eye about …”**, Companion must delegate the speech and provide a call-scoped tool connection. Our adapter extracts current human speech, resolves the roster and requests a room and post. Conversations validates the original delegation and audience. The connector checks each relationship and asks each existing peer session. The adapter verifies targeted replies against the room before posting progress to the original conversation. The browser must still present the result. A chat bubble saying “I can't” or “I did it” proves none of those later steps.
+For **“Huddle with Roy and Hawk Eye about …”**, Companion must delegate the speech and provide a call-scoped tool connection. Our adapter extracts current human speech, resolves the roster and requests a room and post. Conversations validates the original delegation and audience. The connector checks each relationship and asks each existing peer session. It locates the Conversations and Instance installations beside the worker because Instance assigns a private home directory. The original call waits up to 90 seconds for the worker and returns attributed reports only for replies with matching saved receipts. Missing replies remain explicitly unverified. The adapter verifies targeted replies against the room before posting progress to the original conversation. The browser must still present the result. A chat bubble saying “I can't” or “I did it” proves none of those later steps.
 
 ### Who supplies what?
 

@@ -13,6 +13,13 @@ import huddle_delivery
 
 
 class HuddleTests(unittest.TestCase):
+    def test_worker_uses_installation_even_with_private_home(self):
+        import runpy
+        from unittest.mock import patch
+        with patch.object(Path, 'home', return_value=Path('/isolated/backend')):
+            worker = runpy.run_path(huddle_delivery.__file__)
+        self.assertEqual(worker['ROOT'], Path(huddle_delivery.__file__).resolve().parents[2] / 'agent-conversations')
+
     def test_host_binding(self):
         with TemporaryDirectory() as folder:
             home = Path(folder)
@@ -142,9 +149,26 @@ class HuddleTests(unittest.TestCase):
         self.assertIn('distinct', result)
         self.assertEqual(call.call_count, 2)
 
+    def test_voice_return_is_bound_to_selected_peers(self):
+        peers = [dict(id='r', label='Roy Mustang', agent_id='roy'),
+                 dict(id='h', label='Hawkeye', agent_id='hawkeye')]
+        def call(tool, args):
+            if tool == 'companion_huddles':
+                return dict(installations=[dict(id='m')], roster=dict(items=peers))
+            if tool == 'companion_huddle_ensure':
+                return dict(id='room', membership='active')
+            return dict(status='saved', room_id='room', request_id=args['request_id'])
+        for second in ['two', None]:
+            notify = Mock(return_value=dict(roy='one', hawkeye=second, other='unrelated'))
+            result = huddles.coordinate(dict(delegation='d'), 'Huddle with Roy and Hawk Eye about timing', call, notify)
+            self.assertIn('Roy Mustang replied: "one"', result)
+            self.assertIn('Hawkeye replied: "two"' if second else 'Hawkeye has no verified reply', result)
+            self.assertNotIn('unrelated', result)
+
     def test_browser_voice_corrections(self):
         peers = [dict(id='r', label='Roy Mustang', agent_id='roy'),dict(id='h',label='Hawkeye',agent_id='hawkeye')]
         for speech, accepted in [
+            ('Miss Minute, start the huddle with Roy and Hawk Eye about the capital of Italy. Read both replies aloud', True),
             ('Yes, start to huddle with Roy and Hawk Eye about the capital of Italy', True),
             ('No, I say to start a huddle with Roy and Hawkeye about the capital of Italy', True),
             ('I told you, I already told you huddle with Roy and Hawkeye about the capital of Italy', True),

@@ -211,7 +211,9 @@ class Agent:
             cancel = self.pending[sid] = threading.Event()
             local = 'directory' if directory.inquiry(question) else (
                 'memory' if minute_memory.parse(question) else None)
-            if context and ('peer' in context or re.search(r'\bhuddles?\b', question, re.I)):
+            if context and 'peer' not in context and not any(c.isalnum() for c in question):
+                local = 'fragment'
+            elif context and ('peer' in context or re.search(r'\bhuddles?\b', question, re.I)):
                 local = 'huddle'
             elif not context and connected_tools.COMMAND.match(question):
                 local = 'tools'
@@ -219,7 +221,9 @@ class Agent:
 
     def perform(self, ident, sid, key, message, cancel, local, context=None):
         try:
-            if local == 'huddle':
+            if local == 'fragment':
+                answer = 'No new words were received. No action taken.'
+            elif local == 'huddle':
                 answer = connected_tools.companion(self.home, self.connections[sid], context, message,
                     lambda *args: self.approve(sid, cancel, *args), cancel)
             elif local == 'tools':
