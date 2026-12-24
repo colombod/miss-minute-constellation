@@ -80,7 +80,7 @@ git grep -nE 'vercel[.]app|amplifier-srv-01|/home/|18443|PEER_SHA256|miss-minute
 | [Pairing](../scripts/pair.py), [verifier](../backend/lib/paired.ts), [device default](../firmware/main/network.cpp) | New issuer and matching gateway. Saved device settings override firmware defaults |
 | [Gateway client](../backend/lib/eve.mjs), [Live](../backend/lib/live.mjs), [dispatch](../backend/lib/dispatch.ts), [memory](../backend/lib/memory.mjs), [Eve schedule](../eve/agent/schedules/dream.ts) | Gateway and Eve production origins, including server callbacks. Review preview destinations before any staging request |
 | [Adapter](../constellation/agent.py), [directory sync](../constellation/sync.py), [worker](../scripts/wrath.py), [installer](../scripts/install_home.py), [tunnel](../backend/api/tunnel.go) | Gateway, Linux account, trusted SSH alias, Instance binary, stable tailnet identity hashes, tag and port. Preserve identity checks |
-| [Enrollment](../constellation/enroll_huddles.py), [delivery](../scripts/huddle_delivery.py), [service files](../home/) | Contact IDs, namespace, existing sessions and directory layout. The current Huddle connector supports Roy and Hawkeye |
+| [Enrollment](../constellation/enroll_huddles.py), [delivery](../scripts/huddle_delivery.py), [service files](../home/) | Contact IDs, namespace, existing sessions and directory layout. Discover eligible peers from the live roster and pinned outbound routes. Supply the [private enrollment file](companion.md) |
 
 ## 2. Provision the cloud and pairing
 
@@ -138,6 +138,8 @@ For a managed endpoint, separately run `python3 -B constellation/manage.py --obs
 | Badge after wake | Wi-Fi Live connects, bars react and the wearer hears a reply. A silent connectivity test alone is insufficient |
 | Direct peer | An authorized request reaches the pinned peer. Its actual answer matches the returned message |
 | Two-peer badge | Say “Ask Roy Mustang, start a Huddle with Hawkeye about the capital of Spain.” Match both room posts to the saved outcome. Hear both names and replies. Ask a follow-up without touching the screen. Confirm one continuous Live connection |
+| Discovery | With the matching owner or profile token, initialize HTTP MCP at `/api/events`, list tools and call `list_agents` with `{}`. Compare the returned names, directions and Huddle flags against current Observatory relationships and Conversations enrollment. Test a permission removal before restoring it on a disposable installation. |
+| Slow work | Start one approved foreground task. Ask for status and continue talking. Verify the original ID, no repeat prompt and delivery on completion. In a separate run end the call before completion and verify later inbox delivery. |
 | Browser | Start a fresh Companion call. Match the current human request, delegation, room, both replies and actual audio. Use a different topic from the badge check |
 | Memory | Save a synthetic preference on one interface and recall it on the other. Resolve conflicts in owner Memory |
 | Recovery | Let Live close on idle. After a host or badge restart, recheck identity, timer, roster, memory and session bindings. Auto mic resets on badge reboot |

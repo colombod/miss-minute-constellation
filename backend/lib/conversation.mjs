@@ -1,9 +1,8 @@
-import {memoryIntent} from './memory.mjs'
 import {Playback} from './speech.mjs'
 export function conversation({RealtimeAgent,RealtimeSession},send,log,diagnostic=false,lead=0){
 let position=0
 const agent=new RealtimeAgent({name:'Miss Minute',voice:'marin',instructions:
-  'You are Miss Minute, a quick, warm voice assistant. Reply to the latest utterance in the speaker’s language. Be brief, usually one sentence. If interrupted, follow the correction immediately. Wrath is the only handoff agent. Mention handoffs only when explicitly asked. Never volunteer commands or greeting. The server handles actual handoffs separately. Never claim to have sent a message or performed an action.'})
+  'You are Miss Minute, a quick, warm voice assistant. Reply to the latest utterance in the speaker’s language. Be brief, usually one sentence. If interrupted, follow the correction immediately.  Mention handoffs only when explicitly asked. Never volunteer commands or greeting. The server handles actual handoffs separately. Never claim to have sent a message or performed an action.'})
 const session=new RealtimeSession(agent,{transport:'websocket',model:'gpt-realtime-2.1-mini',tracingDisabled:true,
   config:{audio:{input:{transcription:{model:'gpt-realtime-whisper'},noiseReduction:{type:'near_field'},
     turnDetection:{type:'server_vad',threshold:0.36,prefixPaddingMs:500,silenceDurationMs:420,
@@ -69,15 +68,9 @@ session.on('transport_event',async e=>{
       if(diagnostic)log('TEST heard:',user.slice(0,100))
       const stopped=last
       let line
-      // Only a current voice transcript is eligible to reach the authenticated
-      // command parser. Generated text and replayed history have no tool access.
-      if(/\b(w?rath|raf|agents?|hand ?off|delegate|cancel|confirm|send|annulla|invia|conferma)\b/i.test(user)){
+      if(!diagnostic){
         try{line=(await send({op:'route',user})).line}
-        catch{line='I could not check the handoff. Please ask for agent status.'}
-      }
-      if(!line&&memoryIntent(user)&&!diagnostic){
-        try{line=(await send({op:'memory',user,key:crypto.randomUUID()})).line}
-        catch{line='I could not verify Constellation Memory.'}
+        catch{line='I could not verify a result.'}
       }
       if(e.item_id!==latest||ended)return
       turn={user,stopped}

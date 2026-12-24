@@ -1,5 +1,7 @@
 """Session-local HTTP MCP. Credentials never enter Eve or the turn database."""
 import asyncio
+from contextlib import contextmanager
+import threading
 import huddles
 import json
 import re
@@ -42,6 +44,45 @@ def configured(home, servers):
     return result
 
 
+class Cancellation(threading.Event):
+    """One active ACP wait per turn. Wake it immediately on cancel or EOF."""
+    def __init__(self):
+        super().__init__()
+        self.lock = threading.Lock()
+        self.wake = None
+
+    def set(self):
+        with self.lock:
+            super().set()
+            if self.wake:
+                self.wake()
+
+    @contextmanager
+    def waiting(self, wake):
+        with self.lock:
+            self.wake = wake
+            if self.is_set():
+                wake()
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.wake = None
+
+
+async def run_tool(home, endpoint, tool, args, cancelled):
+    loop = asyncio.get_running_loop()
+    task = asyncio.current_task()
+    try:
+        with cancelled.waiting(lambda: loop.call_soon_threadsafe(task.cancel)):
+            if not cancelled.is_set():
+                return await invoke(home, endpoint, tool, args, cancelled)
+    except asyncio.CancelledError:
+        if not cancelled.is_set():
+            raise
+    return 'Cancelled.'
+
+
 async def invoke(home, endpoint, tool, args, cancelled):
     deps = str(home / 'bin/mcp-deps')
     if deps not in sys.path:
@@ -50,7 +91,7 @@ async def invoke(home, endpoint, tool, args, cancelled):
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
     url, headers = endpoint
-    async with httpx.AsyncClient(headers=headers, trust_env=False, follow_redirects=False, timeout=15) as client:
+    async with httpx.AsyncClient(headers=headers, trust_env=False, follow_redirects=False, timeout=httpx.Timeout(15, read=None)) as client:
         async with streamable_http_client(url, http_client=client) as (reader, writer, _):
             async with ClientSession(reader, writer) as session:
                 await session.initialize()
@@ -86,10 +127,8 @@ def answer(home, servers, message, approve, cancelled):
             return 'Only Huddle tools are available on this connection.'
         if not approve(name, tool, args) or cancelled.is_set():
             return 'Permission not granted. Nothing called.'
-    async def run():
-        return await asyncio.wait_for(invoke(home, servers[name], tool, args, cancelled), 40)
     try:
-        return asyncio.run(run())[:4000]
+        return asyncio.run(run_tool(home, servers[name], tool, args, cancelled))[:4000]
     except Exception:
         return 'Tool outcome unverified. Check the server before retrying.'
 
@@ -99,9 +138,7 @@ def companion(home, servers, context, message, approve, cancelled):
             raise PermissionError
         if cancelled.is_set():
             raise PermissionError
-        async def run():
-            return await asyncio.wait_for(invoke(home, servers['companion'], tool, args, cancelled), 30)
-        result = asyncio.run(run())
+        result = asyncio.run(run_tool(home, servers['companion'], tool, args, cancelled))
         if not result.startswith('Tool response: '):
             raise RuntimeError
         return json.loads(result.removeprefix('Tool response: '))
@@ -115,9 +152,9 @@ def companion(home, servers, context, message, approve, cancelled):
             # can be lost when the per-turn ACP process exits.
             try:
                 result = subprocess.run(
-                    [worker/'.acp-venv/bin/python', '-B', handler, str(uuid.UUID(room)),
+                    [worker/'.acp-venv/bin/python', '-B', handler, str(home), str(uuid.UUID(room)),
                      str(uuid.UUID(post)), *peers], cwd=worker, stdin=subprocess.DEVNULL,
-                    capture_output=True, text=True, timeout=90, check=True)
+                    capture_output=True, text=True, check=True)
                 if result.stderr:
                     print('Huddle worker reported a delivery issue', file=sys.stderr)
                 return json.loads(result.stdout.splitlines()[-1])

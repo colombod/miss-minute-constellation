@@ -16,15 +16,15 @@
 
 Swipe to Settings and select **Wi-Fi Live**. Leave the badge on its clock face. You can use any saved 2.4 GHz network with Internet access. The phone and badge need no tailnet credential. A notice plays when the badge next polls while idle, usually within 45 seconds plus synthesis. It never opens the mic. A busy call, Settings, loss of Wi-Fi or configured quiet hours can delay playback.
 
-For “Envy asks, which color?”, say **Orange** when the listening bars appear. Miss Minute saves the first answer for Envy and says “OK, I passed that on to Envy.” No confirmation is needed. The sender retrieves it using the original event key. This message does not grant tool permissions.
+For “Envy asks, which color?”, say **Orange** when the listening bars appear. Miss Minute saves the first answer for Envy and says “Reply ready for Envy.” No confirmation is needed. The sender retrieves it using the original event key. This message does not grant tool permissions.
 
 **Auto mic is off by default.** Tap **Auto mic OFF** on the right half of the speaker row to enable it until reboot. The left side tests the speaker. Only a fully played question with prompt acknowledgment can open the automatic 30-second call. Nearby speech could become your answer. Leave Auto mic off in public or noisy places. Tap to stop listening or say “Cancel” instead of answering. Interrupting playback leaves the item pending.
 
-**Manual reply.** Hold and release the face and say **Tell Envy orange** within two minutes of acknowledged playback. The name must match the sender. If you prefer to check a draft first, say “Reply to Envy, orange.” Wait for the complete readback, then say **Confirm reply** or **Cancel reply**. The [gateway](../docs/architecture.md) meters speech and checks playback. If a delivery receipt is missing, check the original event before retrying.
+**Manual reply.** Hold and release the face and say **Reply to Envy, orange** within two minutes of acknowledged playback. The name must match the sender. Wait for the complete readback, then say **Confirm reply** or **Cancel reply**. The [gateway](../docs/architecture.md) meters speech and checks playback. If a delivery receipt is missing, check the original event before retrying.
 
 **New messages on managed Wi-Fi Live.** Say “Tell Envy the setup is ready” or “Ask Envy to review the setup flow.” When the name matches one authorized agent, Miss Minute queues the request immediately. “Queued for Envy” means the gateway accepted the request. Ask **Agent status** for the result.
 
-If the transcript says “Enby”, Miss Minute can ask “Did you mean Envy?” Answer “Yes”, say the correct name, or say “Cancel”. If she asks “Which agent did you mean?”, say the name. The question applies only to your next turn in that call and expires after two minutes. A blocked recipient stays blocked. Only one handoff runs per workspace. Cancellation after pickup cannot stop work. A lost receipt leaves the outcome uncertain. Check the original session before submitting again.
+If a name is unclear, repeat the whole request with the full name. A bare “yes” does not select a recipient. A blocked recipient stays blocked. Only one handoff runs per workspace. Cancellation after pickup cannot stop work. A lost receipt leaves the outcome uncertain. Check the original session before submitting again.
 
 ## Install the Observatory test agent
 

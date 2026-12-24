@@ -7,7 +7,10 @@ import {unpack,BatchOrder,downlink,voiceFailure} from '../lib/wire.mjs'
 import {convert,speakerBlock} from '../lib/ima.mjs'
 import {Playout} from '../lib/playout.mjs'
 import {update,outbox} from '../lib/outbox.ts'
-import {route} from '../lib/wrath.ts'
+import {propose} from '../lib/planner.ts'
+import {nativeMemory} from '../lib/memory.mjs'
+import type {Directory} from '../lib/directory.ts'
+import {route,type Plan} from '../lib/wrath.ts'
 import {createServer} from 'node:http'
 import {WebSocketServer} from 'ws'
 import * as sdk from '@openai/agents-realtime'
@@ -137,6 +140,8 @@ server.on('upgrade',(req,socket,head)=>{
           if(!duplex)echo=new Echo(adaptive,adaptive)
           const log=(event:string)=>console.info(event)
           agent=useLive?liveConversation({questionKey,
+            plan:lab?undefined:(user:string,dir:Directory,context:object,signal:AbortSignal)=>propose(id,user,dir,context,signal),
+            memory:lab?undefined:(plan:Plan,signal:AbortSignal)=>nativeMemory(authorization,id,crypto.randomUUID(),plan,signal),
             readReply:scoped&&!lab?async (key:string)=>(await outbox(id).load()).items.find(item=>item.key===key)?.text:undefined,
             narrate:scoped&&!lab?narrate:undefined,recover,numerals:new Numerals(),onUsage:row=>charges.push(row),adaptive,duplex,scoped,lab,route:lab?async()=>undefined:route,id,authorization:lab?'':authorization,settle:(key:string)=>{update(id,key,'supersede').catch(()=>log('receipt unavailable'))},box:mailbox(id),send:lab?async()=>({}):send,log}):conversation(sdk,send,log,false,lead)
         }

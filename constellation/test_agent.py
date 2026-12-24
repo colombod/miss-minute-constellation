@@ -21,6 +21,9 @@ class GatewayFixture:
         self.wait = threading.Event()
         self.wait.set()
 
+    def propose(self,question):
+        return dict(action='list_agents' if question=='List Huddle peers.' else 'reason',targets=[])
+
     def ask(self, key, message):
         self.asked.append((key, message))
         if message == 'offline':
@@ -122,7 +125,7 @@ class Protocol(unittest.TestCase):
                             ('config', {'config':{'instance_id':'mine','backend':{'env':{}}}})]:
             (self.home/(name+'.json')).write_text(json.dumps(value))
         items = [dict(id='self', management={'expected_id':'mine'}), dict(id='peer',label='Bravo')]
-        with patch('directory.read', return_value=items):
+        with patch('directory.read', return_value=items),patch('directory.organization',return_value=dict(assignments=[],relationships=[])):
             self.ask('/agents')
             self.agent.close()
         self.assertIn('Bravo', self.frames[-2]['params']['update']['content']['text'])
@@ -158,13 +161,32 @@ class Protocol(unittest.TestCase):
     def test_worker_trusts_only_claimed_recipient(self):
         import time
         import uuid
-        job = dict(id=str(uuid.uuid4()), message='test', at=time.time(), recipient='Flask')
-        with patch.dict('os.environ', MINUTE_RECIPIENTS='Envy'), patch.object(wrath, 'api') as claim:
-            claim.return_value = dict(id=job['id'], recipient='Envy')
-            self.assertEqual(wrath.receive(json.dumps(job))['recipient'], 'Envy')
-            claim.return_value = dict(id=job['id'], recipient='Flask')
+        body=dict(v=2,action='message_agent',body='hello',participants=[dict(name='Envy',pin='bound')])
+        job=dict(id=str(uuid.uuid4()),message=json.dumps(body),at=time.time(),recipient='Flask')
+        with patch.object(wrath,'ROOT',self.home),patch.object(wrath,'managed_targets',return_value={'Envy':('home','title','bound')}),patch.object(wrath,'api') as claim:
+            claim.return_value=dict(id=job['id'],v=2)
+            self.assertEqual(wrath.receive(json.dumps(job))['participants'],body['participants'])
+            claim.return_value=dict(id=job['id'],recipient='Flask')
             with self.assertRaises(ValueError):
                 wrath.receive(json.dumps(job))
+
+    def test_cancel_in_flight_tool_without_repeating_it(self):
+        import asyncio
+        import connected_tools
+        entered = threading.Event()
+        cancel = connected_tools.Cancellation()
+
+        async def slow(*args):
+            entered.set()
+            await asyncio.Event().wait()
+
+        with patch.object(connected_tools, 'invoke', side_effect=slow) as call:
+            future = self.agent.pool.submit(connected_tools.answer, self.home, {'demo':None},
+                                            '/call demo example {}', lambda *_:True, cancel)
+            self.assertTrue(entered.wait(2))
+            cancel.set()
+            self.assertEqual(future.result(timeout=2), 'Cancelled.')
+            call.assert_awaited_once()
 
     def test_connected_tools(self):
         import connected_tools

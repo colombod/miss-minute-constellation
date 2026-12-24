@@ -2,6 +2,36 @@
 
 **Test record · 24 December 2026** · [Architecture and ownership](architecture.md) · [Setup](observatory.md#conversations-huddles)
 
+## Structured routing qualification
+
+The current evidence separates decisions, execution, delivery and hearing. The earlier browser and badge tests appear under [Earlier build history](#earlier-build-history).
+
+| Check | Observed result |
+| --- | --- |
+| Signed directory and hosted Eve | Owner and profile MCP clients listed and called `list_agents`. At the tested snapshot 16 agents were visible, 15 allowed outgoing messages, none had incoming grants and two were enrolled Huddle destinations. Eve initially miscounted outgoing grants. After the tool computed totals, Eve returned the same four counts and timestamp as a direct MCP read. These counts are observations, never configuration. |
+| Live software replay against production | A synthetic Spain request reached Roy and Hawkeye in a real room. Their answers were “Madrid is the capital of Spain.” and “The capital of Spain is Madrid.” A separate foreground request to Hawkeye returned 9:55 and 10:30. The first attempt at the task failed before dispatch and had no verified narration. The retry succeeded. Software generated the playback receipts. |
+| Final deployed pair, single software Live connection | A new two-peer Huddle returned the same two attributed Madrid answers. The follow-up was a fresh task. Hawkeye replied “The proposed first meeting runs from 9:15 to 9:55, and the second runs from 9:55 to 10:30.” The gateway logged two verified result playbacks on the same socket. The test client received 406 and 503 audio frames respectively, including queue notices. No hardware microphone or speaker was in that loop. |
+| Late results and interruptions | Local tests advanced the clock an hour after disconnect, completed a result after two intervening turns, withheld speaker receipts, interrupted an MCP invocation and retried result publication after two simulated failures. These tests exercise state transitions without waiting for a real hour. |
+| Physical badge, Wi-Fi Live at 21:55 UTC | The first playback occurred before Live opened and created no job. The test restarted on a fresh call with Volt headphones beside the badge microphone. Roy replied “Madrid is the capital of Spain.” Hawkeye replied “The capital of Spain is Madrid.” After the badge acknowledged the readback, a second spoken request reached Hawkeye on the same connection. Her new task returned “The proposed first meeting runs from 9:15 to 9:55, and the second runs from 9:55 to 10:30.” The same gateway request recorded both routing decisions, both verified result narrations and both playback acknowledgments. The single call closed on normal idle timeout after both results. The wearer was away during this run, so audible quality is unknown. |
+| Physical repeat, 22:46 UTC | Both agent posts arrived. Live rejected the Huddle narration twice. The same call then picked up a fresh Hawkeye scheduling task and played the response, which the wearer heard. The wearer heard Madrid later, after the meeting answer. The duration limit and a separate speech charge around disconnect are consistent with inbox playback. This failed the required order. The gateway did not preserve the rejected transcripts, so the exact cause of rejection is unknown. |
+| Huddle readback regression | Using the Madrid replies, tests cover quotation differences, omitted people, a changed capital, interruption and repeated narration failure. The gateway verifies speaker names and words, retries only the saved speech and leaves the inbox copy intact when verification fails. |
+| Physical retest after the readback fix, 22:54 UTC | On one Wi-Fi Live connection, the gateway verified Roy’s “Madrid is the capital of Spain.” and Hawkeye’s “The capital of Spain is Madrid.” The badge acknowledged that readback at 22:55:08 UTC. The Volt follow-up started at 22:55:14. Hawkeye returned “Proposed consecutively from 9:15, the 40-minute first meeting would end at 9:55 and the 35-minute second meeting would end at 10:30.” The badge acknowledged the second readback at 22:55:57. No retry or reconnect was needed. The wearer confirmed hearing “Queued for Roy and Hawkeye” and all correct replies in order. The second request needed no new call or touch. This qualifies the tested sequence, not an unlimited listening session. |
+| Browser Companion | No new browser qualification. The browser has its own microphone, audio output, delegation and provider policy. |
+| External systems | No Teams lookup or new external write. An approval blocker is a valid peer response and does not count as task completion. |
+
+### Why use a decision on each turn?
+
+The [comparison harness](../backend/test/compare-routing.mjs) sends identical synthetic clips through Live. It compares native Live delegation to a required structured proposal on the resulting transcript. Neither branch of the harness executes work.
+
+| Approach | Observations and tradeoff |
+| --- | --- |
+| Native Live delegation | Can skip the extra decision for ordinary chat. A missed delegation leaves no tool request for the gateway to validate. An early trial lost one participant. |
+| Gateway decision on each sealed transcript, selected | One proposal even when Live chooses to speak directly. The gateway can withhold speculative audio, check the current roster and permissions and reject incomplete groups. This adds model cost, transcript processing and time before speech. Missing or inaccurate transcripts can still fail. |
+
+In one trial both paths selected a single task for a group request. After instruction changes, both handled the three final clips as intended (joint Huddle, task, ordinary chat). The native tool appeared about 1.58 and 1.73 seconds after the expected end of the first two clips. The gateway decision calls took about 0.89, 0.59 and 0.79 seconds **after transcription**, excluding turn sealing, authorization, execution and readback. These measurements have different start points and cannot establish which is faster end to end. The [synthetic text set](../backend/test/decision-eval.mjs) went from 14/16 to 16/16 during development. It is a tuning sample, not a reliability estimate.
+
+## Earlier build history
+
 Read the row for the interface you are using. Each test has its own success condition. These observations describe the tested Constellation installation. They do not certify a fresh installation, every peer or the standalone product.
 
 | Test | Result | Evidence and limits |
@@ -18,7 +48,7 @@ Read the row for the interface you are using. Each test has its own success cond
 ## Browser trace
 
 1. The live transcript rendered Hawkeye as “Okai”. The adapter did not guess the recipient.
-2. A subsequent call captured both names but included corrections such as “Yes, start to huddle…” and “I told you…”. The initial parser rejected those turns. Tests now cover the captured variants, empty fragments, negation and ambiguous names.
+2. A subsequent call captured both names but included corrections such as “Yes, start to huddle…” and “I told you…”. The initial parser rejected those turns. That grammar has since been removed.
 3. On another call the chat displayed a refusal to start a Huddle. There was no delegated backend request and no room for that call. The microphone was later observed muted. The timing of the mute is unknown.
 
 4. After updating the Miss Minute profile, playback went to headphones beside the badge while Edge used a separate microphone. The call captured no request, created no delegation and opened no room. This attempt cannot establish whether the profile change helped.
@@ -45,7 +75,7 @@ This description guides the voice model. It cannot force delegation or grant per
 Call Miss Minute from **Companion** and say “Huddle with Roy and Hawk Eye about the capital of Italy.” A correct answer of Rome alone is insufficient.
 
 1. Confirm a current human transcript, an active tool connection and a delegation for that call. With no delegation, inspect the Companion voice route.
-2. Match the original conversation and source request to the created room. If there is no room, check parsing, permissions, enrollment and the tool receipt.
+2. Match the original conversation and source request to the created room. If there is no room, check the proposed tool, permissions, enrollment and the tool receipt.
 3. Check the room for a post from Miss Minute addressed to both peers and **two distinct attributed replies**, one from Roy and one from Hawkeye. Membership or a queued message is insufficient.
 4. Match the returned reports to those replies and to the original conversation. Confirm the result is visible in the browser or heard on the call. A saved return is separate from audible playback.
 

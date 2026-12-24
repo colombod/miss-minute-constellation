@@ -40,6 +40,9 @@ class Gateway:
             if not ack:
                 return json.loads(res.read(262144))
 
+    def propose(self,text):
+        return self.request('POST','/api/turn?mode=proposal',dict(user=text))
+
     def ask(self, key, text):
         # The gateway signs Eve calls and reserves usage. A dedicated test
         # workspace on 0.7.13 also queues the reply. Never use a wearer's token.
@@ -99,9 +102,8 @@ class Agent:
                        dict(optionId='deny', name='Reject', kind='reject_once')]
             self.emit(dict(jsonrpc='2.0', id=ident, method='session/request_permission',
                            params=dict(sessionId=sid, toolCall=call, options=options)))
-        for _ in range(300):
-            if ready.wait(.2) or cancel.is_set():
-                break
+        with cancel.waiting(ready.set):
+            ready.wait()
         with self.lock:
             return self.permissions.pop(ident)[1] and not cancel.is_set()
 
@@ -201,40 +203,51 @@ class Agent:
                     guidance = 'Assistant style and scope: ' + instructions.encode()[:900].decode(errors='ignore') + '\n'
             message = question
             for q, a in reversed(self.history(sid, include_local=False)[-8:]):
-                if q.startswith('[Configured agent instance context]') or minute_memory.parse(q):
+                if q.startswith('[Configured agent instance context]'):
                     continue
                 candidate = f'Previous user: {q}\nPrevious Miss Minute: {a}\n' + (
                     'Current request: ' + question if message == question else message)
                 if len((guidance + candidate).encode()) > 4000:
                     break
                 message = candidate
-            cancel = self.pending[sid] = threading.Event()
-            local = 'directory' if directory.inquiry(question) else (
-                'memory' if minute_memory.parse(question) else None)
-            if context and 'peer' not in context and not any(c.isalnum() for c in question):
-                local = 'fragment'
-            elif context and ('peer' in context or re.search(r'\bhuddles?\b', question, re.I)):
-                local = 'huddle'
-            elif not context and connected_tools.COMMAND.match(question):
-                local = 'tools'
-            self.pool.submit(self.perform, ident, sid, key, question if local else guidance + message, cancel, local, context)
+            cancel = self.pending[sid] = connected_tools.Cancellation()
+            self.pool.submit(self.perform, ident, sid, key, question, cancel, guidance + message, context)
 
-    def perform(self, ident, sid, key, message, cancel, local, context=None):
+    def perform(self, ident, sid, key, question, cancel, reasoning, context=None):
+        local=True
         try:
-            if local == 'fragment':
-                answer = 'No new words were received. No action taken.'
-            elif local == 'huddle':
-                answer = connected_tools.companion(self.home, self.connections[sid], context, message,
-                    lambda *args: self.approve(sid, cancel, *args), cancel)
-            elif local == 'tools':
-                answer = connected_tools.answer(self.home, self.connections[sid], message,
-                    lambda *args: self.approve(sid, cancel, *args), cancel)
-            elif local == 'memory':
-                answer = minute_memory.answer(self.home, message, 'Observatory Talk')
-            elif local:
-                answer = directory.answer(self.home, message)
+            def approve(*args):
+                return self.approve(sid,cancel,*args)
+            if context and not any(c.isalnum() for c in question):
+                answer='No new words were received.'
+            elif not context and question in ('/agents','/permissions'):
+                answer=directory.answer(self.home)
+            elif context and 'peer' in context:
+                answer=connected_tools.companion(self.home,self.connections[sid],context,question,approve,cancel)
+            elif not context and connected_tools.COMMAND.match(question):
+                answer=connected_tools.answer(self.home,self.connections[sid],question,approve,cancel)
             else:
-                answer = self.gateway.ask(key, message)
+                plan=self.gateway.propose(question)
+                action=plan['action']
+                if cancel.is_set():
+                    answer=None
+                elif context and action in ('start_huddle','list_agents'):
+                    answer=connected_tools.companion(self.home,self.connections[sid],context,plan,approve,cancel)
+                elif action=='list_agents':
+                    answer=directory.answer(self.home,plan['targets'])
+                elif not context and action in ('recall_memory','remember','forget_memory'):
+                    op={'recall_memory':'read','remember':'save','forget_memory':'forget'}[action]
+                    answer=minute_memory.answer(self.home,dict(op=op,key=plan['key'],
+                        value=plan['body'] if op=='save' else ''),'Observatory Talk')
+                elif action in ('conversation','reason'):
+                    local=False
+                    answer=self.gateway.ask(key,reasoning)
+                elif action=='clarify':
+                    answer='Which agent and what should I ask?'
+                elif action=='cancel':
+                    answer='Nothing sent.'
+                else:
+                    answer='This session has no grant for that operation. Nothing sent.'
         except Exception:
             answer = None
         with self.lock:
@@ -257,8 +270,11 @@ class Agent:
             except Exception:
                 print('Gateway acknowledgement unverified', file=sys.stderr)
 
-    def close(self):
+    def close(self, disconnected=False):
         with self.lock:
+            if disconnected:
+                for pending in self.pending.values():
+                    pending.set()
             for ready, _ in self.permissions.values():
                 ready.set()
         self.pool.shutdown()
@@ -282,7 +298,7 @@ def main():
                 continue
             agent.handle(data)
     finally:
-        agent.close()
+        agent.close(disconnected=True)
 
 
 if __name__ == '__main__':

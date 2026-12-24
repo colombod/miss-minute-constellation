@@ -8,7 +8,6 @@ import {reserve} from '../lib/budget.ts'
 import {luna,mini} from '../lib/meter.mjs'
 import {begin} from '../lib/eve.mjs'
 import {waitUntil} from '@vercel/functions'
-import {mailbox} from './wrath.ts'
 import {reply} from '../lib/realtime.ts'
 
 const headers={'Cache-Control':'private, no-store'}
@@ -29,8 +28,8 @@ export async function GET(req:Request){
   const q=await outbox(id).load(),item=incoming??next(q)
   if(!item?.text){
     if(q.items.some(x=>Date.now()-x.at<90000))return idle(202)
-    const {job}=await mailbox(id).load()
-    if(job&&['claimed','queued'].includes(job.phase)&&Date.now()-job.at<600000)return idle(202)
+    // A peer claim has no deadline. Keep normal sleep and inbox polling
+    // until the worker posts a result instead of holding the radio awake.
     return idle(204)
   }
   const input=item.text.length>220?item.text.slice(0,195)+'... More is available.':item.text

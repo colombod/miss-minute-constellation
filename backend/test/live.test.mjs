@@ -9,7 +9,7 @@ function setup(){
   let data={},resolve
   const replies=[]
   const box={privateRoute:true,load:async()=>data,save:async s=>{data=s}}
-  const t=new LiveTurns({route,box,consult:async()=>new Promise(r=>{resolve=r}),
+  const t=new LiveTurns({route,box,plan:async()=>({action:"reason"}),consult:async()=>new Promise(r=>{resolve=r}),
     log:()=>{},report:(_,line)=>replies.push(line),remember:async()=>{}})
   const say=async words=>{t.input(words,0);t.tick(1900,true);await flush()}
   return {t,say,replies,box,answer:()=>resolve('old answer')}
@@ -24,18 +24,6 @@ test('superseded eve replies never reach the voice session',async()=>{
     answer()
     await flush()
     assert.equal(replies.length,0)
-  }
-})
-test('draft needs full readback before microphone confirmation',async()=>{
-  for(const mode of ['missing','partial','buffered','cut','full']){
-    const {t,say,replies,box}=setup()
-    await say('Ask Wrath to check trains')
-    if(mode!=='missing')t.output(mode==='partial'?'Confirm send':replies[0],1400)
-    t.tick(3100,mode!=='buffered')
-    if(mode==='cut')t.cut()
-    assert.equal((await box.load()).job.phase,'draft')
-    await say('Confirm send.')
-    assert.equal((await box.load()).job.phase,mode==='full'?'queued':'draft',mode)
   }
 })
 test('tap discards queued audio and late bytes from previous upstream',async()=>{
@@ -150,20 +138,6 @@ test('live speaker limits overload and keeps quiet frames at normal gain',()=>{
   for(let i=0;i<20;i++)limiter.apply(Buffer.alloc(960))
   assert.equal(limiter.gain,1)
 })
-test('a progress question and natural follow-up are read-only even with a pending draft',async()=>{
-  const {say,replies,box}=setup()
-  await say('Ask Wrath to check trains')
-  const original=structuredClone(await box.load())
-  await say('What is Wraith working on?')
-  await say('Any updates?')
-  assert.equal(replies.length,3)
-  for(const answer of replies.slice(1)){
-    assert.match(answer,/still a draft/)
-    assert.doesNotMatch(answer,/confirm send|check trains/i)
-  }
-  assert.deepEqual(await box.load(),original)
-})
-
 test('quiet first words survive startup and listening resumes without VAD approval',async()=>{
   const messages=[],s=new EventEmitter()
   Object.assign(s,{socket:new EventEmitter(),send:x=>messages.push(x),close:()=>{}})
@@ -196,7 +170,7 @@ test('accepted work survives speech cuts, closed sockets and a new read-only inq
     const box={privateRoute:true,load:async()=>({job}),save:async()=>{writes++}}
     const replies=[]
     for(const text of ['What is Wrath working on?', 'Any news from Wrath?','Wrath status']){
-      const t=new LiveTurns({route,box,log:()=>{},report:(_,line)=>replies.push(line),remember:async()=>{}})
+      const t=new LiveTurns({route,box,plan:async()=>({action:"get_task_status",targets:[]}),log:()=>{},report:(_,line)=>replies.push(line),remember:async()=>{}})
       t.input(text,10)
       t.tick(2000,true)
       await flush()
@@ -205,7 +179,7 @@ test('accepted work survives speech cuts, closed sockets and a new read-only inq
     }
     assert.equal(writes,0)
     assert.ok(replies.length>=2)
-    assert.match(replies.at(-1),phase==='claimed'?/picked up the request/:/hasn’t picked up/)
+    assert.match(replies.at(-1),phase==='claimed'?/accepted/:/Waiting for pickup/)
     assert.equal((await box.load()).job,job)
   }
 })

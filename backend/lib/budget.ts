@@ -3,7 +3,7 @@ type Line={model:string,usd:number,final?:boolean,[key:string]:unknown}
 type Entry={id:string,feature:string,workspace:string,at:number,reserved:number,execution?:string,status?:'pending'|'held'|'settled',lines?:Line[],charge?:number}
 type State={version?:string,entries:Entry[]}
 const limit=10_000_000 // integer microdollars, global, no periodic reset
-export const prices={live:600000,profile:1000000,review:100000,tts:50000,turn:500000}
+export const prices={decision:10000,live:600000,profile:1000000,review:100000,tts:50000,turn:500000}
 function committed(data:State){
   return data.entries.reduce((n,x)=>{
     const amount=x.charge??x.reserved

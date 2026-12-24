@@ -23,8 +23,8 @@ export function endpoint(key:string,open=inventory){
       if(!valid(data)||Math.abs(data.at-now)>10)return status(400)
       const store=open(m[2]),prev=await store.load()
       if(prev.at>=data.at)return status(409)
-      const {at,roster,incoming,outgoing,quiet,reachable}=data
-      await store.save({at,roster,incoming,outgoing,quiet,reachable,version:prev.version})
+      const {at,roster,incoming,outgoing,quiet,bindings,reachable}=data
+      await store.save({at,roster,incoming,outgoing,quiet,bindings,reachable,version:prev.version})
       return status(204)
     }catch{return status(409)}
   }

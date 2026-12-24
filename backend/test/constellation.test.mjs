@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generateKeyPairSync,sign,randomUUID,createHash} from 'node:crypto'
 import {endpoint} from '../api/events.ts'
-import {eventAction,heard,speech,quiet,active,sender,answer,voiceAnswer} from '../lib/events.ts'
+import {eventAction,heard,speech,quiet,active,sender,answer} from '../lib/events.ts'
 import {route,workerAction} from '../lib/wrath.ts'
 import {LiveTurns} from '../lib/live-turn.mjs'
 
@@ -55,9 +55,11 @@ test('MCP publish through offline queue, badge playback, bounded readback and st
   assert.equal(answer(state,first.key,'Envy','yes'),false)
   assert.ok(heard(state,first.key,agents))
   assert.equal(speech(state,agents),undefined)
-  const box={events:store,load:async()=>({}),save:async()=>assert.fail()}
+  const box={directory:async()=>({incoming:agents}),events:store,load:async()=>({}),save:async()=>assert.fail()}
   const lines=[]
-  const turns=new LiveTurns({route,box,log:()=>{},report:(_,line)=>lines.push(line),remember:async()=>{}})
+  const turns=new LiveTurns({route,box,plan:async user=>({
+    action:user==='Confirm reply'?'confirm_reply':user==='Cancel reply'?'cancel':'draft_reply',
+    targets:user.startsWith('Reply')?[user.split(' ')[2].split(',')[0]]:[],body:'tomorrow'}),log:()=>{},report:(_,line)=>lines.push(line),remember:async()=>{}})
   async function say(text,read=true){
     turns.input(text,0)
     turns.tick(2000,false)
@@ -105,31 +107,6 @@ test('quiet hours, interrupted delivery, late ACK and expiry cannot reopen a que
   assert.equal(quiet('07-11 UTC',Date.UTC(2026,1,1,9)),true)
   assert.equal(quiet('bad policy'),true)
 })
-test('named delegation binds the readback and claim to an enabled recipient; no fallback to Wrath',async()=>{
-  let state={},heardId
-  const box={privateRoute:true,recipients:['Envy'],load:async()=>state,save:async v=>{state=v}}
-  const mic={source:'mic',current:()=>true,draft:(id,message)=>{heardId=id;assert.match(message,/Envy/) }}
-  await route('Ask Envy to review the flow',box)
-  assert.equal(state.job,undefined)
-  await route('Ask Envy to review the flow',box,mic)
-  await route('Confirm send',box,mic)
-  assert.equal(state.job.phase,'draft')
-  mic.heardId=heardId
-  await route('Confirm send to Wrath',box,mic)
-  assert.equal(state.job.phase,'draft')
-  await route('Confirm send',box,mic)
-  const {id,message}=state.job
-  const proof={op:'claim',id,digest:createHash('sha256').update(message).digest('hex')}
-  for(const args of [proof,{...proof,agents:['Wrath']}]){
-    assert.equal(await workerAction(args,box),null)
-    assert.equal(state.job.phase,'queued')
-  }
-  assert.deepEqual(await workerAction({...proof,agents},box),{id,recipient:'Envy'})
-  assert.equal(await workerAction({...proof,agents},box),null)
-  await workerAction({op:'finish',id,reply:'All clear.'},box)
-  assert.match(await route('Agent status',box),/Envy last said/)
-})
-
 import {profilePrincipal,workspace} from '../lib/access.ts'
 test('a shared Eve profile grant cannot claim the wearable or an agent identity',()=>{
   const text='mma1.profile.'+principal+'.2000000000'
@@ -142,64 +119,47 @@ test('a shared Eve profile grant cannot claim the wearable or an agent identity'
   assert.equal(sender(auth,publicKey,agents),undefined)
 })
 
-test('answer this question binds only to the played event and reads back the exact sender',async()=>{
-  const q={items:[]},first=question(),second=question()
-  const store={load:async()=>structuredClone(q),save:async next=>Object.assign(q,next)}
-  const mic={source:'mic',current:()=>true,draft(id,line,response){
-    this.response=response
-    this.line=line
-  },clear(){this.response=undefined}}
-  const say=text=>voiceAnswer(text,store,mic,agents)
-  eventAction(q,'Envy',first)
-  eventAction(q,'Wrath',second)
-  assert.match(await say('Answer this question, green'),/No active/)
-  assert.equal(mic.response,undefined)
-  assert.ok(heard(q,first.key,agents))
-  assert.match(await say('Answer this question. Green.'),/^Reply to Envy\. Green\. Say Confirm reply/)
-  assert.equal(mic.response.key,first.key)
-  assert.match(await say('Confirm reply'),/full readback/)
-  mic.heardId=first.key
-  q.items[0].heard=Date.now()-121000
-  assert.ok(heard(q,second.key,agents))
-  assert.match(await say('Confirm reply'),/full readback/)
-  assert.equal(q.items.some(e=>e.answer),false)
-  assert.match(await say('Answer this question, blue'),/^Reply to Wrath/)
-  mic.heardId=second.key
-  assert.match(await say('Confirm reply'),/ready for Wrath/)
-  assert.equal(q.items[1].answer,'blue')
-  assert.equal(q.items[0].answer,undefined)
+
+test('owner MCP discovery reads a changing directory, without publisher privileges',async()=>{
+  const text='mma1.profile.'+principal+'.2000000000'
+  const auth='Bearer '+text+'.'+sign(null,Buffer.from(text),keys.privateKey).toString('base64url')
+  let name='NewAgent'
+  const handler=endpoint(publicKey,undefined,async()=>({at:Math.floor(Date.now()/1000),quiet:'',roster:[name],incoming:[],
+    outgoing:[name],bindings:[{name,label:name,pin:randomUUID()}]}))
+  const rpc=async(method,params)=> (await handler(new Request('https://test.invalid',{method:'POST',
+    headers:{authorization:auth,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}))).json()
+  assert.deepEqual((await rpc('tools/list')).result.tools.map(t=>t.name),['list_agents'])
+  for(name of ['NewAgent','Changed']){
+    const got=(await rpc('tools/call',{name:'list_agents',arguments:{}})).result.structuredContent
+    assert.equal(got.agents[0].name,name)
+    assert.equal(got.agents[0].pin,undefined)
+  }
+  assert.equal((await rpc('tools/call',{name:'minute_speak',arguments:{}})).error.code,-32602)
 })
 
-test('SSH forwarding reveals only live queued envelopes, with a separate single claim',async()=>{
-  const job={id:randomUUID(),at:Date.now(),message:'reply with blue',recipient:'Flask',phase:'draft'}
-  let snapshot={job}
-  const box={privateRoute:true,recipients:['Flask'],load:async()=>snapshot,save:async s=>{snapshot=s}}
-  const poll=()=>workerAction({op:'next'},box)
-  for(const phase of ['draft','queued','claimed','cancelled','done','unknown']){
-    job.phase=phase
-    assert.equal(await poll(),null)
-    box.forwardSSH=true
-    if(phase!=='queued')assert.equal(await poll(),null)
-    box.forwardSSH=false
+import {signCaller} from '../lib/eve-auth.mjs'
+test('Eve discovery cannot select another owner, publish or reuse other scopes',async t=>{
+  const before=process.env.MINUTE_EVE_SIGNING_KEY
+  const key=process.env.MINUTE_EVE_SIGNING_KEY=randomUUID()+randomUUID()
+  t.after(()=>{
+    if(before===undefined)delete process.env.MINUTE_EVE_SIGNING_KEY
+    else process.env.MINUTE_EVE_SIGNING_KEY=before
+  })
+  const handler=endpoint(publicKey,()=>assert.fail('publisher access'),async id=>{
+    assert.equal(id,principal)
+    return {at:Math.floor(Date.now()/1000),quiet:'',roster:['NewPeer'],incoming:[],outgoing:[]}
+  })
+  const request=(grant,name='list_agents',args={})=>handler(new Request('https://fixture.invalid',{
+    method:'POST',headers:{authorization:'Bearer '+grant,'content-type':'application/json'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})}))
+  const grant=signCaller(principal,key,undefined,'list_agents')
+  for(const bad of [grant.replace(principal,'b'.repeat(32)),signCaller(principal,key),
+    signCaller(principal,key,1,'list_agents'),signCaller(principal,key,undefined,'stream:x')]){
+    assert.equal((await request(bad)).status,401)
   }
-  job.phase='queued'
-  box.forwardSSH=true
-  box.privateRoute=false
-  assert.equal(await poll(),null)
-  box.privateRoute=true
-  box.recipients=[]
-  assert.equal(await poll(),null)
-  box.recipients=['Flask']
-  job.at=Date.now()-600001
-  assert.equal(await poll(),null)
-  job.at=Date.now()
-  const envelope=await poll()
-  assert.deepEqual(Object.keys(envelope).sort(),['at','id','message'])
-  assert.equal(envelope.id,job.id)
-  assert.equal(envelope.message,job.message)
-  const claim={op:'claim',id:job.id,agents:['Flask'],digest:createHash('sha256').update(job.message).digest('hex')}
-  assert.equal(await workerAction({...claim,digest:'wrong'},box),null)
-  assert.deepEqual(await workerAction(claim,box),{id:job.id,recipient:'Flask'})
-  assert.equal(await poll(),null)
-  assert.equal(await workerAction(claim,box),null)
+  for(const response of [await request(grant,'minute_speak'),await request(grant,'list_agents',{owner:principal})]){
+    assert.equal((await response.json()).error.code,-32602)
+  }
+  const [peer]=(await (await request(grant)).json()).result.structuredContent.agents
+  assert.deepEqual(peer,{name:'NewPeer',label:'NewPeer',outgoing:false,incoming:false,huddle:false})
 })

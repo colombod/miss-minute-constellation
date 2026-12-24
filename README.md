@@ -17,6 +17,8 @@ Miss Minute is a voice badge for the [**Waveshare ESP32-S3-Touch-LCD-1.85B · SK
 
 **Try it on a configured badge.** Tap to wake, wait for the face, hold until the bars appear and release. Say “Ask Roy Mustang, start a Huddle with Hawkeye about the capital of Spain.” Wait for both answers and ask a follow-up without touching the screen. This needs both peers enrolled and authorized.
 
+**Find the current agents.** Ask who you can contact, or use the [read-only MCP directory](docs/architecture.md#discover-peers-by-mcp). A voice turn uses a structured model decision. Messages, fresh work and Huddles have separate permissions. You can keep talking while the worker runs. A late reply goes to the inbox. See [verification scope](docs/voice-verification.md) before qualifying a device.
+
 ## Three ways to use Miss Minute
 
 **The product in this repository is the Constellation badge and the software that connects it to the fleet.** Companion is an additional browser interface supplied by Constellation. A browser call never exercises the badge microphone, firmware, Wi-Fi or speaker.
@@ -62,9 +64,9 @@ Say “Tell Roy to reply with ready.” Miss Minute sends a clear request direct
 
 > **Miss Minute** — Envy asks, “Which color should I use for the test?”<br>
 > **You** — Orange.<br>
-> **Miss Minute** — OK, I passed that on to Envy.
+> **Miss Minute** — Reply ready for Envy.
 
-With **Auto mic** enabled, the first answer goes to the agent that asked. Say “Cancel” to leave the question unanswered. With Auto mic off, hold and release the face and say “Tell Envy orange” within two minutes of playback. The acknowledgment means the reply is ready for Envy to collect. On managed Wi-Fi Live, a clear command like “Tell Envy the design is ready” goes straight to the queue. If Miss Minute asks “Did you mean Envy?”, say “Yes”, give the correct name or say “Cancel”.
+With **Auto mic** enabled, the first answer goes to the agent that asked. Say “Cancel” to leave the question unanswered. With Auto mic off, hold and release the face and say “Reply to Envy, orange” within two minutes of playback. Listen to the draft and say “Confirm reply”. The acknowledgment means the reply is ready for Envy to collect. On managed Wi-Fi Live, a clear command like “Tell Envy the design is ready” goes straight to the queue. If asked to clarify, repeat the full request with the intended name.
 
 [Listen to both replies and inspect Envy’s receipts](docs/direct-replies.md) · [Follow this exchange from microphone to Observatory](docs/architecture.md) · [Set up a publisher](constellation/README.md#enable-agent-initiated-speech)
 
@@ -91,7 +93,7 @@ flowchart LR
   Worker <--> Memory
   Adapter <-->|Scoped MCP| Rooms["Conversations Huddles"]
   Worker <--> Rooms
-  Rooms <-->|Delivery connector| Peers["Roy and Hawkeye"]
+  Rooms <-->|Delivery connector| Peers["Enrolled peers"]
 ```
 
 
@@ -101,7 +103,7 @@ The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to
 
 | What you want | What to do | What happens next |
 | --- | --- | --- |
-| Ask another agent for help | Say “Ask Envy to review the setup flow.” Clarify the name only if asked. | The worker routes the request to Envy’s bound session. Ask “Agent status” to check the result. |
+| Ask another agent for help | Say “Ask Envy to review the setup flow.” Clarify the name only if asked. | New work requires coordination grants and opens a fresh session. Ask “Agent status” to check the result. |
 | Hear a notice | Leave the paired badge idle in Wi-Fi Live mode. | The badge plays the notice and keeps the microphone closed. |
 | Answer a question | Say “Tomorrow morning” during the automatic call or “Tell Flask tomorrow morning” after starting manually. | Flask can retrieve the answer to that question. A reply grants no additional tool permissions. |
 

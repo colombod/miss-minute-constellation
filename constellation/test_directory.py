@@ -54,14 +54,6 @@ class Inventory(unittest.TestCase):
         with self.assertRaises(ValueError):
             directory.roster(items, 'self', 'other')
 
-    def test_phrases(self):
-        for text in ('/agents', 'Which agents can you see?', 'Who is in my constellation?',
-                     'List all Constellation agents.', 'Miss Minute, show me the agents in Observatory',
-                     '[Configured agent instance context]\nName: Example\n[/Configured agent instance context]\n/agents'):
-            self.assertTrue(directory.inquiry(text), text)
-        for text in ('Ask Flask for a list of agents', 'Send it', 'What are agents made of?'):
-            self.assertFalse(directory.inquiry(text), text)
-
     def test_pinned_worker_and_policy(self):
         with TemporaryDirectory() as work:
             home = Path(work)/'minute'
@@ -93,7 +85,7 @@ class Inventory(unittest.TestCase):
                     sync.sync(home, 1)
                     method, path, body, headers = client.request.call_args.args
                     self.assertEqual((method, path), ('POST', '/api/directory'))
-                    self.assertEqual(json.loads(body), dict(snapshot, at=1))
+                    self.assertEqual(json.loads(body), dict(snapshot, at=1, bindings=[dict(name='Delta',label='Delta Agent',pin=directory.targets(home,workspace,1)['Delta'][2])]))
                     self.assertTrue(headers['Authorization'].startswith('Bearer mma1.directory.'))
                     client.close.assert_called_once()
                 self.assertEqual(directory.targets(home, workspace, 1)['Delta'][1], 'Delta Agent')
@@ -107,4 +99,4 @@ class Inventory(unittest.TestCase):
                 self.assertEqual(directory.targets(home, workspace, 1), {})
                 items.append(dict(id='alias',label='delta'))
                 self.assertEqual(directory.policy(home)[0]['outgoing'], [])
-                self.assertIn('More than one',directory.answer(home, 'Can you see Delta?'))
+                self.assertIn('No verified route',directory.answer(home,['Delta']))

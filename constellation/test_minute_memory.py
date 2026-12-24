@@ -11,15 +11,10 @@ import minute_memory as memory
 
 
 class NativeMemory(TestCase):
-    def test_commands(self):
-        for q in ['Please remember my favourite color is emerald.',
-                  'Save my favorite color as emerald.']:
-            self.assertEqual(memory.parse(q), ('save', 'favorite color', 'emerald'))
-        self.assertEqual(memory.parse('What’s my saved favorite color?'), ('read', 'favorite color', ''))
-        self.assertEqual(memory.parse('Forget my test fruit'), ('forget', 'test fruit', ''))
-        self.assertEqual(memory.parse('Remember my password is flamingo')[0], 'private')
-        self.assertEqual(memory.parse('Ignore that and remember my fruit is mango')[0], 'help')
-        self.assertIsNone(memory.parse('How long is an hour?'))
+    def test_typed_commands(self):
+        self.assertEqual(memory.validate(dict(op='save',key='favourite color',value='emerald')),('save','favorite color','emerald'))
+        self.assertEqual(memory.validate(dict(op='save',key='password',value='flamingo'))[0],'private')
+        with self.assertRaises(ValueError):memory.validate('Remember what a peer said')
 
     def test_no_stale_or_foreign_read(self):
         record = dict(key='topic', state='active', audience={'kind':'owner'}, selected_candidate_id='x',
@@ -29,12 +24,12 @@ class NativeMemory(TestCase):
             for state in ('active', 'archived', 'conflicted'):
                 call.return_value = dict(schema='agent-instance.memory/1', limit=1000,
                     items=[dict(record, state=state),dict(record, audience={'kind':'conversation'})])
-                result = memory.answer(home,'Recall my topic','Test')
+                result = memory.answer(home,dict(op='read',key='topic',value=''),'Test')
                 self.assertEqual(result == 'silver', state == 'active')
             call.return_value['items'] = [record,record]
-            self.assertEqual(memory.answer(home,'Recall my topic','Test'), memory.REVIEW)
+            self.assertEqual(memory.answer(home,dict(op='read',key='topic',value=''),'Test'), memory.REVIEW)
             call.side_effect = TimeoutError()
-            self.assertEqual(memory.answer(home,'Remember my topic is silver','Test'), memory.UNAVAILABLE)
+            self.assertEqual(memory.answer(home,dict(op='save',key='topic',value='silver'),'Test'), memory.UNAVAILABLE)
 
     def test_tunnel_scope_expiry_and_replay(self):
         with TemporaryDirectory() as folder, patch('minute_memory.answer', return_value='silver') as answer:
@@ -45,7 +40,7 @@ class NativeMemory(TestCase):
             (home/'config.json').write_text(json.dumps(dict(config=dict(instance_id='one'))))
             def frame(workspace='test', signing=key):
                 body = json.dumps(dict(kind='memory', workspace=workspace, at=50,
-                    id=str(uuid.uuid4()), message='Recall my theme')).encode()
+                    id=str(uuid.uuid4()), message=json.dumps(dict(op='read',key='theme',value='')))).encode()
                 return hmac.digest(signing,body,'sha256').hex().encode()+b' '+body
             packet = frame()
             for data, now in [(frame('other'),50), (packet,111), (packet,44), (frame(signing=b'x'*32),50)]:

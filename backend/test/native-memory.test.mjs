@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID,createHmac} from 'node:crypto'
-import {memoryIntent,nativeMemory} from '../lib/memory.mjs'
+import {nativeMemory} from '../lib/memory.mjs'
 import {LiveTurns} from '../lib/live-turn.mjs'
 
 test('a native command reaches only the signed, paired memory channel',async t=>{
@@ -12,7 +12,7 @@ test('a native command reaches only the signed, paired memory channel',async t=>
   const id=randomUUID(),workspace='1'.repeat(32)
   const auth='Bearer mma1.miss-minute.'+workspace+'.fixture'
   const ask=(user,respond,caller=auth)=>nativeMemory(caller,workspace,id,user,undefined,respond)
-  const answer=await ask('Remember my test flower is violet.',async(url,{body,headers})=>{
+  const answer=await ask({action:'remember',key:'flower',body:'violet'},async(url,{body,headers})=>{
     assert.equal(url,'https://miss-minute-constellation-agent.vercel.app/api/tunnel')
     const cmd=JSON.parse(body)
     assert.equal(cmd.kind,'memory')
@@ -23,17 +23,16 @@ test('a native command reaches only the signed, paired memory channel',async t=>
     return Response.json({id,line:'Saved in Constellation.'})
   })
   assert.equal(answer,'Saved in Constellation.')
-  await assert.rejects(ask('Recall my test fruit',()=>Response.json({id:randomUUID(),line:'mango'})))
-  await assert.rejects(ask('Recall my test fruit',assert.fail,'Bearer mma1.profile.'+workspace+'.fixture'))
+  await assert.rejects(ask({action:'recall_memory',key:'fruit'},()=>Response.json({id:randomUUID(),line:'mango'})))
+  await assert.rejects(ask({action:'recall_memory',key:'fruit'},assert.fail,'Bearer mma1.profile.'+workspace+'.fixture'))
   await assert.rejects(ask('Who are you?',assert.fail))
-  assert.equal(memoryIntent('What is my test fruit?'),true)
 })
 
 test('memory readback stays out of voice history and never becomes an agent reply',async()=>{
   let lookups=0, history=0
   const lines=[]
-  const make=questionKey=>new LiveTurns({questionKey,route:async()=>undefined,log:()=>{},
-    consult:async()=>{lookups++;return 'mango'},remember:async()=>history++,
+  const make=questionKey=>new LiveTurns({questionKey,box:{},plan:async()=>({action:"recall_memory"}),route:async()=>undefined,log:()=>{},
+    memory:async()=>{lookups++;return 'mango'},remember:async()=>history++,
     report:async(_,line)=>lines.push(line)})
   for(const question of ['',randomUUID()]){
     const turns=make(question)
@@ -45,7 +44,7 @@ test('memory readback stays out of voice history and never becomes an agent repl
       turns.tick(4000,true)
     }
   }
-  assert.deepEqual(lines,['mango'])
+  assert.deepEqual(lines,['mango','I could not verify that request.'])
   assert.equal(lookups,1)
   assert.equal(history,0)
 })

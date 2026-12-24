@@ -25,58 +25,29 @@ export class CountProgress {
     this.frames=0
     this.start=this.last+1
   }
+  startAt(first,target){
+    this.last=first-1
+    this.target=target
+    this.running=true
+    this.stopped=false
+    this.resetSegment()
+    return first
+  }
+  resume(){
+    if(!this.uncertain&&this.last&&(!this.target||this.last<this.target))return this.startAt(this.last+1,this.target)
+  }
   input(delta){
-    if(this.stopped){
-      if(!/[\p{L}\p{N}]/u.test(delta))return
+    if(this.stopped&&/[\p{L}\p{N}]/u.test(delta)){
       this.stopped=this.running=this.settling=false
-      this.request=''
       this.last=this.target=0
       this.rendered.clear()
     }
-    this.request=(this.request+delta).slice(-200)
-    if(this.provisional&&this.frames>=7&&/[a-z0-9]/i.test(delta)){
-      // An unrelated one-word answer must never arm a later resume.
+    if(this.provisional&&this.frames>=7&&delta.trim()){
       this.running=this.provisional=false
       this.rendered.clear()
     }
-    if(this.running)return
-    const request=this.request.toLowerCase().replace(/[^a-z0-9]+/g,' ')
-    if((this.last||this.uncertain)&&(!this.target||this.last<this.target)&&/\b(resume|continue|pick up|where (you|we) left off)\b/.test(request)){
-      if(this.uncertain){
-        this.request=''
-        return null // Explicit ambiguity, distinct from an unrelated input.
-      }
-      this.running=true
-      this.resetSegment()
-      return this.last+1
-    }
-    // Pace and punctuation often arrive in separate transcript deltas.
-    // Arm only for an ascending count starting at one. No fixed endpoint.
-    const match=request.match(/\bcount(?:ing)? (?:(?:slowly|quickly|aloud|out loud|up|please) )*(?:(?:from |starting (?:at |with ))?(one\b|1(?= ))|(?:to|through) (\w+))/)
-    if(match&&(match[1]||small.includes(match[2])||tens.includes(match[2])||/^\d+$/.test(match[2]))){
-      this.last=this.target=0
-      this.running=true
-      this.resetSegment()
-    }
   }
   output(delta){
-    // Read the complete request after fragmented input deltas. Only an
-    // integer may cross into a replacement session's instructions.
-    if(this.running&&this.request){
-      // Preserve the clause break in "fifty, one number per second".
-      // ASR may omit punctuation. Split the rate phrase before matching
-      // compound numbers, without turning "fifty-one" into "fifty".
-      const end=this.request.toLowerCase().match(/\b(?:to|through)\s+([^,.;:!?]+)/)?.[1]
-        ?.replace(/\s+(?:one|1)\s+(?:number|digit|step|count|per|every|each|at)\b.*$/,'')
-        .replace(/[^a-z0-9]+/g,' ').trim()
-      if(end&&!/\b(?:hundred|thousand|million|billion)\b/.test(end))for(let n=99;n>0;n--){
-        if(new RegExp('^(?:'+word(n)+'|'+n+')(?: |$)').test(end)){
-          this.target=n
-          break
-        }
-      }
-    }
-    this.request=''
     // A clipped initial request can still yield a correctly spoken count.
     // Tentatively follow a number-only sequence. It cannot issue commands
     // or create a checkpoint on the strength of the transcript alone.

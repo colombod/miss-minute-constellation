@@ -6,47 +6,40 @@ const modes={
 }
 const sensitive=/password|passcode|secret|token|key\b|credential|pin code|verification code|sk-|tskey-|https?:|@|\d{5}|[\w-]{32}/i
 const clean=s=>s.trim().replace(/[.!?]+$/,'').trim()
-export function command(text){
-  const cmd=clean(text).toLowerCase().replace(/,|^please /g,'').trim()
-  if(/^(what did you learn|review lesson|accept lesson|dismiss lesson|reset learning|my tasks|list tasks|my briefing|what did we work on|complete task (one|two|three|four|five|[1-5]))$/.test(cmd))return cmd
-  if(/^add (a )?task\b/i.test(clean(text)))return 'add'
-}
 export function collect(j,user,now=Date.now()){
-  if(command(user)||sensitive.test(user)||/\b(wrath|rath|agent|hand off|confirm|remember|forget|profile|dimentica|ricorda)\b/i.test(user))return
+  if(sensitive.test(user))return
   const text=clean(user).slice(0,320)
   if(text.length<10)return
   j.pending=[...(j.pending||[]).filter(x=>now-x.at<day),{text,at:now,id:randomUUID()}].slice(-40)
 }
 export function respond(j,user,heard,now=Date.now()){
-  const cmd=command(user)
+  const cmd=user.journal
   const tasks=j.tasks??=[]
   if(cmd==='add'){
-    const task=clean(user).replace(/^(please )?add (a )?task[,: ]*/i,'')
+    const task=clean(user.body)
     if(!task||task.length>120||sensitive.test(task)||tasks.length>=5)return {line:'I could not add that. Use a short task and keep at most five open.'}
     if(!tasks.includes(task))tasks.push(task)
     return {line:'On your list. '+task}
   }
-  if(cmd?.startsWith('complete task ')){
-    const n=cmd.split(' ').pop()
-    const i=Number(n)-1
-    const index=Number.isInteger(i)?i:['one','two','three','four','five'].indexOf(n)
+  if(cmd==='complete'){
+    const index=user.number-1
     return {line:tasks[index]?'Completed '+tasks.splice(index,1)[0]:'No such task.'}
   }
-  if(cmd==='my tasks'||cmd==='list tasks')return {line:tasks.map((x,i)=>(i+1)+'. '+x).join('. ')||'No open tasks.'}
-  if(cmd==='reset learning'){
+  if(cmd==='tasks')return {line:tasks.map((x,i)=>(i+1)+'. '+x).join('. ')||'No open tasks.'}
+  if(cmd==='reset'){
     for(const k of ['pending','proposal','approved','rejected','notes','signals'])delete j[k]
     return {line:'Learning history and voice defaults cleared. Your tasks and profile are unchanged.'}
   }
-  if(cmd==='my briefing'||cmd==='what did we work on'){
+  if(cmd==='briefing'){
     const notes=(j.notes||[]).filter(x=>now-x.at<day).map(x=>x.text)
     return {line:(notes.join(' ')||'No recent work summary.')+(tasks.length?' Open tasks. '+tasks.join('. '):'')}
   }
   const p=j.proposal
   if(!p||now-p.at>7*day)return {line:'No pending lesson.'+(j.approved?' Your default is to '+modes[j.approved]+'.':'')}
-  if(cmd==='what did you learn'||cmd==='review lesson')return {line:'Should I '+modes[p.mode]+'? Say accept lesson or dismiss lesson.',review:p.id,phrase:modes[p.mode]}
-  if(!heard||heard!==p.id||!['accept lesson','dismiss lesson'].includes(cmd))return {line:'Ask what did you learn first.'}
+  if(cmd==='review')return {line:'Should I '+modes[p.mode]+'? Say accept lesson or dismiss lesson.',review:p.id,phrase:modes[p.mode]}
+  if(!heard||heard!==p.id||!['accept','dismiss'].includes(cmd))return {line:'Ask what did you learn first.'}
   delete j.proposal
-  if(cmd==='accept lesson'){
+  if(cmd==='accept'){
     j.approved=p.mode
     return {line:'Next conversation I will '+modes[p.mode]+'.'}
   }

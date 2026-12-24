@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import time
 
-from directory import policy
+from directory import policy, targets
 
 
 def sync(home, now):
@@ -21,6 +21,16 @@ def sync(home, now):
         own = json.loads((home / 'registered.json').read_text())['id']
         peers = roster(rows, own, config['instance_id'])
         snapshot['reachable'] = sum(health == 'reachable' for _, health in peers)
+    routes=targets(home,match[1],now)
+    enrolled={}
+    if (home/'huddle-site.json').exists():
+        try:
+            from peers import roster,connection
+            enrolled={name:peer for peer,name in roster(connection(home),routes).items()}
+        except Exception:
+            print('Huddle roster unavailable')
+    snapshot['bindings']=[dict(name=name,label=label,pin=pin,**({'huddle':enrolled[name]} if name in enrolled else {}))
+                          for name,(_,label,pin) in routes.items() if name in snapshot['outgoing']]
     snapshot['at'] = now
     conn = http.client.HTTPSConnection('miss-minute-constellation-agent.vercel.app', timeout=12)
     try:

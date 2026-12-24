@@ -20,7 +20,7 @@ test('offline arrivals queue, stale ack and duplicate finish cannot consume new 
 })
 test('review accumulates separate evidence, rejects hallucinated ids and requires matching spoken review',async()=>{
  const j={}
- for(const s of ['Ask Wrath to write code','password hello','remember my name'])collect(j,s)
+ collect(j,'password hello') // action and memory turns never reach collection
  assert.equal(j.pending,undefined)
  const model=rows=>({summary:'Reviewed design',evidence:[...rows, ...rows,{id:'invented'}].map(({id})=>({id,mode:'short'}))})
  collect(j,'Make this shorter.')
@@ -28,17 +28,17 @@ test('review accumulates separate evidence, rejects hallucinated ids and require
  assert.equal(j.proposal,undefined)
  collect(j,'Please keep it brief.')
  await reflect(j,model)
- const {review}=respond(j,'What did you learn?')
+ const {review}=respond(j,{journal:'review'})
  assert.ok(review)
- respond(j,'Accept lesson','wrong')
+ respond(j,{journal:'accept'},'wrong')
  assert.equal(style(j),'')
- respond(j,'Accept lesson',review)
+ respond(j,{journal:'accept'},review)
  assert.equal(style(j),'keep answers brief')
  assert.equal(await reflect(j,model),false)
- respond(j,'Add task, test audio')
- respond(j,'Reset learning')
+ respond(j,{journal:'add',body:'test audio'})
+ respond(j,{journal:'reset'})
  assert.equal(style(j),'')
- assert.match(respond(j,'My tasks').line,/test audio/)
+ assert.match(respond(j,{journal:'tasks'}).line,/test audio/)
 })
 test('review signatures expire and cannot widen scope',()=>{
  const t=Date.now(),key='x'.repeat(50),id='a'.repeat(32)

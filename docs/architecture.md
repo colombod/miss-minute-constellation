@@ -10,24 +10,41 @@
 
 [Current test results and failure points](voice-verification.md) · [Operating instructions](observatory.md#conversations-huddles)
 
-### Path A — the product we build here
+### Path A — Wi-Fi Live on the badge
 
-You hold the badge. Its firmware captures sound and plays the answer. Vercel hosts two separate services for this project. The **gateway** handles the badge connection, metering, pairing, inbox and routing. **Eve** handles reasoning when invoked. A live voice turn or a peer message can bypass Eve entirely.
+The badge carries audio. The gateway pairs the device, meters the session and owns the decision to deliver a request. OpenAI Live hears the conversation. The gateway holds provisional speech until it has a structured proposal for the current turn. Eve supplies additional reasoning only when selected.
 
 ```mermaid
 flowchart LR
-  B["Physical badge"] <-->|Wi-Fi audio| G["Project gateway on Vercel"]
-  G <-->|Live conversation| L["OpenAI Live"]
-  G <-->|Optional reasoning| E["Project Eve deployment"]
-  G <-->|Claimed peer job and reply| W["Project worker on private host"]
-  W <-->|Direct message| P["Authorized peer session"]
-  W <-->|Explicit Huddle| H["Constellation Conversations"]
-  H <-->|Project delivery connector| P
+  B[Badge] <-->|Wi-Fi and playback receipts| G[Gateway]
+  G <-->|Audio and transcripts| L[OpenAI Live]
+  G -->|Current turn and heard context| D[Responses tool selection]
+  D -->|One proposed operation| V[Gateway validation]
+  V -->|Reasoning| E[Hosted Eve]
+  E -->|Read-only MCP| A[Live directory]
+  A --> D
+  V -->|Signed job| J[Private mailbox]
+  J -->|Atomic claim| W[Private worker]
+  W <-->|ACP| P[Authorized agents]
+  W <-->|Enrolled room| H[Conversations]
+  W -->|Result by job ID| I[Outbox]
+  I -->|Verified narration or later inbox| G
+  V -->|Owner-bound request| M[Native memory]
 ```
 
-For **“Tell Hawkeye, huddle about …”**, the authenticated job binds the peer and request. The worker opens a room, checks Hawkeye's posted reply and saves a matching outcome. The gateway can speak it in the same call or retain it for the inbox. This path does not open a Companion browser call or require its voice credential.
+The [model tool](../backend/lib/decision.mjs) selects conversation, reasoning, discovery, message, work, Huddle, status, memory, review or clarification. A turn uses one model decision even when Live did not request a delegation. No text directive is assembled for another language interpreter. The [gateway](../backend/lib/wrath.ts) checks the active turn, membership, directory lease and pinned bindings. A second name omitted from the proposed recipients blocks dispatch. The worker checks the authenticated envelope, local bindings and relationship permissions. A prior result can provide context for a pronoun only after confirmed playback in this call.
 
-For **“Ask Roy Mustang, start a Huddle with Hawkeye about …”**, the badge sends one gateway job to Roy. Its signed body names the second participant. The worker requires both outgoing routes and both coordination grants, then posts one shared topic addressed to both peers. It checks each reply against its saved receipt and returns one attributed outcome. The gateway verifies narration against that outcome. The badge acknowledges playback and continues listening while Live remains open.
+#### Discover peers by MCP
+
+The stateless HTTP MCP endpoint is `/api/events`. Initialize the session, list tools and call `list_agents` with `{}`. A signed owner or profile principal gets workspace-scoped discovery. The [Eve tool](../eve/agent/tools/list_agents.ts) signs a separate short-lived discovery grant. Peer publisher credentials have only the notification and receipt interface. No caller chooses a workspace in arguments. The badge uses the same directory projection locally in the gateway.
+
+Each row supplies the route name, full label, allowed directions and Huddle eligibility. Visibility, permission to message, participation in a room and approval to execute work are separate checks. Read the current roster before naming a peer. Changes take effect on successful directory sync. If two first names collide the current voice handles are withheld. Resolve the collision in enrollment.
+
+#### Long work and interruptions
+
+The V2 envelope carries an operation, pinned participants and a bounded body. The worker acknowledges a claim independently of finishing ACP. A claimed job stays pending across microphone turns and call closure. Polling cadence controls when a ready result is noticed. Elapsed time never establishes success. The current mailbox serializes work per workspace. Ask for status while busy. A second job is not queued behind the first.
+
+The worker records the result locally before publishing it. Transient network failures trigger backed-off publication retries using the original ID. Startup reconciliation republishes saved results, never the request. A permanent refusal requires operator review. An interrupted execution without a saved answer is uncertain. Inspect receipts before taking action. A successful result enters the outbox. Only matching playback receipts retire the in-call result. When the call ends, inbox polling can deliver it later. A Huddle readback can retry speech from the saved answer without contacting the peers again. A second verification failure keeps the result in the inbox and triggers a spoken notice if the notice verifies. The [badge](../firmware/main/call_policy.hpp) limits a manually opened Live session to three minutes. The [gateway](../backend/api/voice.ts) closes the socket after 185 seconds. The call can end sooner on inactivity. Neither limit expires the peer job. A later inbox result plays with the microphone off. Only an opted-in incoming question can trigger an automatic reply window. A manual MCP call waits for ACP approval, completion or cancellation. Connection failures and upstream session limits can leave the outcome unknown. The worker does not grant interactive approval. A blocked peer operation requires review in the receiving agent.
 
 ### Path B — the upstream browser experience
 
@@ -46,7 +63,7 @@ flowchart TB
   H -->|Outcome tied to original request| C
 ```
 
-For **“Huddle with Roy and Hawk Eye about …”**, Companion must delegate the speech and provide a call-scoped tool connection. Our adapter extracts current human speech, resolves the roster and requests a room and post. Conversations validates the original delegation and audience. The connector checks each relationship and asks each existing peer session. It locates the Conversations and Instance installations beside the worker because Instance assigns a private home directory. The original call waits up to 90 seconds for the worker and returns attributed reports only for replies with matching saved receipts. Missing replies remain explicitly unverified. The adapter verifies targeted replies against the room before posting progress to the original conversation. The browser must still present the result. A chat bubble saying “I can't” or “I did it” proves none of those later steps.
+For **“Huddle with Roy and Hawk Eye about …”**, Companion must delegate the speech and provide a call-scoped tool connection. Our adapter extracts current human speech, resolves the roster and requests a room and post. Conversations validates the original delegation and audience. The connector checks each relationship and asks each existing peer session. It locates the Conversations and Instance installations beside the worker because Instance assigns a private home directory. The adapter waits for the original worker invocation and returns attributed reports only for replies with matching saved receipts. Missing replies remain explicitly unverified. The adapter verifies targeted replies against the room before posting progress to the original conversation. The browser must still present the result. A chat bubble saying “I can't” or “I did it” proves none of those later steps.
 
 ### Who supplies what?
 
@@ -54,7 +71,7 @@ For **“Huddle with Roy and Hawk Eye about …”**, Companion must delegate th
 | --- | --- | --- |
 | [Firmware](../firmware/main/main.cpp), [gateway](../backend/lib/live.mjs), [Eve agent](../eve/agent/instructions.md) | This repository, deployed on the device and Vercel | Device audio, badge session and hosted reasoning. OpenAI supplies models. |
 | [Miss Minute adapter](../constellation/agent.py) and [MCP client](../constellation/connected_tools.py) | This repository, installed on the private server | ACP means Agent Client Protocol. The adapter called `miss-minute-eve` is Python code. It can call the separate hosted Eve agent, handle native memory or invoke tools locally. |
-| [Huddle routing](../constellation/huddles.py), [delivery](../scripts/huddle_delivery.py), [worker](../scripts/wrath.py) | This repository | Parse the supported requests, check permissions and receipts, route to peers and return their reports. The historical filename does not mean Wrath is the destination. |
+| [Huddle routing](../constellation/huddles.py), [delivery](../scripts/huddle_delivery.py), [worker](../scripts/wrath.py) | This repository | Validate the typed requests, check permissions and receipts, route to peers and return their reports. The historical filename does not mean Wrath is the destination. |
 | [Instance](https://github.com/microsoft/amplifier-constellation-instance), Observatory | Amplifier Constellation | Identity, native owner memory, relationships, configuration, permissions and session access. Observatory Talk is a text client. |
 | [Conversations and Companion](https://github.com/microsoft/amplifier-constellation-conversations), [Huddles](https://github.com/microsoft/amplifier-constellation-conversations/blob/main/docs/huddles.md) | Amplifier Constellation | Browser voice, delegation, call-scoped Model Context Protocol (MCP) tools, rooms, membership, origin checks and return receipts. |
 | [Vigil](https://github.com/bkrabach/amplifier-constellation-vigil) | Upstream peer runtime | Roy and Hawkeye use Vigil. Miss Minute keeps her own adapter. Peer capabilities and approvals remain with the receiving agents. |
@@ -129,12 +146,12 @@ flowchart LR
   Inventory --> Sync
   Sync -->|Scoped HTTPS update| Gateway["Gateway directory per workspace"]
   Gateway -->|Incoming policy| Inbox["MCP and badge inbox"]
-  Gateway -->|Outgoing policy| Claim["Confirmed handoff"]
+  Gateway -->|Outgoing policy| Claim["Authorized handoff"]
   Roles -->|Recheck local recipient| Worker["Private worker"]
   Worker -->|Claim| Claim
 ```
 
-The optional gateway connection uses outbound HTTPS from the private host. It keeps agent discovery independent of messaging permissions. Managed mode requires a fresh policy before dispatch or speech. Local roster commands never need a model call.
+The optional gateway connection uses outbound HTTPS from the private host. It keeps agent discovery independent of messaging permissions. Managed mode requires a fresh policy before dispatch or speech. The explicit local /agents command reads Observatory directly. Spoken requests use the metered model.
 
 ## What happens when you open Observatory
 
@@ -172,7 +189,7 @@ The gateway tracks [playback receipts](../backend/lib/count-progress.mjs) to dec
 
 ## Profiles, memory and conversations
 
-The [memory handler](../constellation/minute_memory.py) reads and writes native owner records. Observatory Talk calls it locally. The badge sends a current utterance to the authenticated gateway, which forwards the signed request over the pinned Tailscale connection. Confirmed saves require a fresh readback. A scoped voice session uses a separately verified spoken response. Eve has no profile tools.
+The [memory handler](../constellation/minute_memory.py) reads and writes native owner records. Observatory Talk calls it locally. The gateway selects a typed memory operation from the current utterance and forwards the signed operation over the pinned Tailscale connection. Confirmed saves require a fresh readback. A scoped voice session uses a separately verified spoken response. Eve has no profile tools.
 
 [Pairing, conflict handling, archive semantics and physical verification](responsibilities.md)
 
@@ -185,34 +202,34 @@ sequenceDiagram
     participant F as Trusted forwarder
     participant W as Private worker
     participant A as Named agent
-    B->>G: Ask Envy to review the setup
-    opt Recipient unclear
-        G-->>B: Did you mean Envy?
-        B->>G: Yes, or give the correct name
+    B->>G: Speak a request
+    G->>G: Propose one typed action using the live directory
+    alt Missing name, missing permission or changed binding
+        G-->>B: Clarify or report the blocker without sending
+    else Authorized and mailbox available
+        G->>G: Persist one job with pinned participants
+        alt Trusted SSH forwarder
+            F->>G: Request queued envelope
+            G-->>F: Return envelope
+            F->>W: Forward over pinned SSH
+        else Tagged push
+            G->>W: Deliver through the private tunnel
+        end
+        W->>G: Claim matching job ID and digest
+        G-->>W: Claim accepted
+        W->>A: Message, foreground task or enrolled Huddle
+        Note over B,G: Other turns can continue or the call can end
+        A-->>W: Reply or approval blocker
+        W->>W: Save result
+        W->>G: Publish by original job ID
+        G-->>B: Verified Live narration or later inbox
+        B->>G: Acknowledge playback
     end
-    G->>G: Check the current outgoing permission
-    G->>G: Queue one job for this workspace
-    alt SSH mode verified with Wrath and Flask
-        F->>G: Request next queued job
-        G-->>F: Return envelope
-        F->>F: Verify Tailscale peer and SSH host key
-        F->>W: Send envelope over SSH on standard input
-    else Tagged push mode
-        G->>W: Deliver job through the private tunnel
-    end
-    W->>G: Claim job using ID and text digest
-    G-->>W: Claim accepted
-    W->>A: Send text to bound ACP session
-    A-->>W: Return reply
-    W->>G: Finish claimed job
-    B->>G: Poll while idle
-    G-->>B: Play reply
-    B->>G: Acknowledge playback
 ```
 
-The [managed voice route](../backend/lib/wrath.ts) queues an explicit command from a current microphone turn when the transcript names a unique permitted agent. Directory names help transcription. Similar spellings can prompt a question, but can never authorize sending. “Tell me about Envy” is conversational. “Tell Envy the test passed” is a command.
+The [managed route](../backend/lib/wrath.ts) uses a structured proposal and validates the recipient against the current microphone turn. “Tell me about an agent” is conversational. “Tell that agent to check the workstream” can use a single peer from an answer played earlier in the same call. After a group reply, name the peer explicitly. An unclear request requires a complete new instruction. A bare “yes” cannot authorize a guessed name.
 
-The [live session](../backend/lib/live-turn.mjs) holds an unclear request until the next turn. A “yes” applies only to a single suggested name after the question has played. A different name selects that recipient. Before queuing, the gateway checks the current permissions, the two-minute deadline and the mailbox version. A disconnected session cannot resume a choice from history. The worker checks permissions again at claim time.
+The [Live session](../backend/lib/live-turn.mjs) discards superseded decisions and clears conversational references on disconnect. Queueing uses a version check. At claim, the gateway revalidates grants and pinned identities. Direct messages reuse a bound conversation. A new task starts a fresh session and needs the sender and receiver coordination grants. Its answer may report a blocker. A Huddle also needs room enrollment and saved per-peer receipts.
 
 The [mailbox](../backend/lib/wrath.ts) distinguishes queued, claimed and finished work. The direct route uses Tailscale. The optional [SSH forwarder](../constellation/README.md#use-an-existing-tailscale-ssh-connection) collects queued jobs on a trusted host and delivers them to the same worker. The badge needs neither a tailnet identity nor an SSH key.
 
@@ -238,16 +255,18 @@ sequenceDiagram
         B->>G: Open scoped voice call bound to that question
         U->>B: Orange
     else Manual reply within two minutes
-        U->>B: Hold, release, say Tell Envy orange
+        U->>B: Hold, release, say Reply to Envy, orange
+        G-->>B: Read back the draft
+        U->>B: Confirm reply
     end
     B->>G: Microphone frames over the paired voice connection
     G->>G: Verify sender, active question and expiry, then save once
-    G-->>B: OK, I passed that on to Envy
+    G-->>B: Reply ready for Envy
     E->>G: minute_status with original event key
     G-->>E: answered, Orange
 ```
 
-**What “passed on” means.** The answer has been stored for the original publisher. It may still be waiting for collection. The publisher must poll using its own grant and event key. The answer is message data. It grants no tool permissions.
+**What “reply ready” means.** The answer has been stored for the original publisher. It may still be waiting for collection. The publisher must poll using its own grant and event key. The answer is message data. It grants no tool permissions.
 
 The [badge](../firmware/main/inbox.inc) checks playback, touch generation and opt-in. The [window](../firmware/main/question.h) requires acknowledgment within eight seconds. After connection setup, the badge checks that playback finished less than twelve seconds ago. An automatic call lasts up to 30 seconds. Auto mic resets on restart. A failed or delayed acknowledgment, intervening touch, or interrupted playback cannot start an automatic call.
 

@@ -9,7 +9,7 @@ import {LiveTurns} from '../lib/live-turn.mjs'
 const agents='Alphonse Edward Envy Flask Gluttony Greed Hawkeye Lust Maes Olivier Pride Roy Sloth Winry Wrath'.split(' ')
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 function setup(){
-  const policy={roster:[...agents],outgoing:[...agents],incoming:[],at:Math.floor(Date.now()/1000),quiet:''}
+  const policy={bindings:agents.map(name=>({name,pin:crypto.randomUUID(),label:name,huddle:name.toLowerCase()})),roster:[...agents],outgoing:[...agents],incoming:[],at:Math.floor(Date.now()/1000),quiet:''}
   let state={},writes=0
   const lines=[]
   const box={privateRoute:true,directory:async()=>policy,load:async()=>structuredClone(state),
@@ -35,225 +35,30 @@ function setup(){
   return {box,policy,session,...session(),get job(){return state.job},get writes(){return writes}}
 }
 
-test('each current authorized agent can receive one clear voice command immediately',async()=>{
-  for(const name of agents){
-    const s=setup()
-    assert.equal(await s.say('Tell '+name+', the train is late.'),'Queued for '+name+'.')
-    assert.equal(s.writes,1)
-    assert.equal(s.job.phase,'queued')
-    assert.equal(s.job.recipient,name)
-    assert.equal(s.job.message,'the train is late.')
-    await s.say('Confirm send')
-    await s.say('Tell Envy send it twice')
-    assert.equal(s.writes,1)
-    const claim={op:'claim',id:s.job.id,agents,digest:createHash('sha256').update(s.job.message).digest('hex')}
-    const result=await workerAction(claim,s.box)
-    assert.equal(result.recipient,name)
-    assert.equal(await workerAction(claim,s.box),null)
-  }
-})
-test('a question about a misheard name binds only the next answer in that call',async()=>{
-  const s=setup()
-  assert.equal(await s.say('Tell Enby, reply with blue river.'),'Did you mean Envy?')
-  assert.equal(s.writes,0)
-  await s.session().say('Yes')
-  assert.equal(s.writes,0)
-  assert.equal(await s.say('Yes.'),'Queued for Envy.')
-  assert.equal(s.job.message,'reply with blue river.')
-  assert.equal(s.writes,1)
-})
-test('corrections and unknown names require a clear permitted choice, with no default agent',async()=>{
-  for(const [text,answer,name] of [['Tell Enby hello','No, I meant Flask.','Flask'],
-    ['Tell Envy or Pride hello','Pride','Pride'],['Ask Xylophone hello','Edward','Edward'],['Tell my agent hello','Wrath','Wrath']]){
-    const s=setup()
-    assert.match(await s.say(text),/mean/)
-    assert.equal(s.writes,0)
-    assert.equal(await s.say(answer),'Queued for '+name+'.')
-    assert.equal(s.job.message,'hello')
-  }
-  for(const answer of ['No','Cancel','Never mind','What is the time?']){
-    const s=setup()
-    await s.say('Tell Enby hello')
-    await s.say(answer)
-    await s.say('Yes')
-    assert.equal(s.writes,0)
-  }
-})
-test('a partial or interrupted question, expiry, changed mailbox or revoked grant cannot send',async()=>{
-  for(const mode of ['partial','buffered','cut','expired','changed','revoked','offline','stale']){
-    const s=setup()
-    await s.say('Tell Enby hello',{heard:mode!=='buffered',spoken:mode==='partial'?'Did you':undefined})
-    if(mode==='cut')s.turns.cut()
-    if(mode==='expired')s.turns.draft.choice.at-=121000
-    if(mode==='changed')await s.box.save({job:{id:'other',phase:'done'}})
-    if(mode==='revoked')s.policy.outgoing=[]
-    if(mode==='offline')s.box.privateRoute=false
-    if(mode==='stale')s.policy.at-=151
-    await s.say('Yes')
-    assert.equal(s.writes,Number(mode==='changed'),mode)
-  }
-})
-test('no send for quoted speech, status, no message, unavailable agents, ambiguity or non-mic input',async()=>{
-  const s=setup()
-  for(const text of ['Tell me about Envy','I heard tell Envy hello','What did Wrath say?',
-       'Ask Wrath for an update','Tell Envy.','Tell Envy or Lust hello','Tell Envy, no, Pride, hello',
-       'Tell Envy '+ 'a'.repeat(221),'Tell Enby hello','Cancel','Confirm send']){
-    await s.say(text)
-    assert.equal(s.writes,0,text)
-  }
-  await route('Tell Envy hello',s.box)
-  for(const input of [{source:'model'},{current:()=>false},{questionKey:'bound'}]){
-    await route('Tell Envy hello',s.box,{source:'mic',current:()=>true,...input})
-  }
-  s.policy.outgoing=['Wrath']
-  await s.say('Tell Envy hello')
-  assert.equal(s.writes,0)
-})
-test('exact command variants and directory updates take effect without redrafting',async()=>{
-  for(const command of ['Ask Envy to reply with blue river','Please message Envy reply with blue river',
-    'Send a message to Envy, reply with blue river','Hey Miss Minute, tell ENVY reply with blue river']){
-    const s=setup()
-    assert.equal(await s.say(command),'Queued for Envy.')
-    assert.equal(s.job.message,'reply with blue river')
-  }
-  const s=setup()
-  s.box.load=async()=>{s.turns.cut();return {}}
-  await s.say('Tell Envy hello')
-  assert.equal(s.writes,0)
-})
-
-
-test('scoped voice dispatch and clarification require a new mic turn with correct playback',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.now()})
-  for(const mode of ['direct','unclear','wrong prompt','missing receipt','failed announcement','lead-in']){
-    const s=setup()
-    const socket=new EventEmitter(),sent=[],lines=[]
-    const create=()=>Object.assign(socket,{socket:new EventEmitter(),send:msg=>sent.push(msg),close(){}})
-    const narrate=async line=>{
-      lines.push(line)
-      if(mode==='failed announcement')throw Error('TTS unavailable')
-      return {pcm:Buffer.alloc(960*15,12),turn:{assistant:mode==='wrong prompt'?'Did you mean Wrath?':line}}
-    }
-    const live=liveConversation({scoped:true,duplex:true,adaptive:true,narrate,create,
-      gate:{reset(){},push:pcm=>({pcm,onset:false,speaking:false})},box:s.box,route,
-      log:()=>{},send:async()=>({history:[{user:'Tell Wrath hello',assistant:'OK'}]})})
-    try{
-      const emit=(type,delta)=>socket.emit('event',{type:'session.'+type,delta})
-      emit('started')
-      await flush()
-      assert.ok(sent.some(m=>m.content?.includes('Envy, Flask')))
-      assert.equal(s.writes,0)
-      let previous=0
-      const step=(ms=20)=>{
-        t.mock.timers.tick(ms)
-        const frame=Buffer.alloc(961)
-        if(previous&&mode!=='missing receipt')frame[0]=2
-        const flags=live.step(frame)[0]
-        previous=flags&1
-        if(mode==='failed announcement')assert.equal(flags&128,0)
-      }
-      const direct=mode==='direct'||mode==='failed announcement'||mode==='lead-in'
-      if(mode==='lead-in')emit('input_transcript.delta','Yeah, ')
-      emit('input_transcript.delta',direct?'Tell Envy':'Tell Enby')
-      emit('input_transcript.delta',' blue river')
-      if(mode==='lead-in'){
-        emit('output_transcript.delta','I cannot message Envy.')
-        emit('output_audio.delta',Buffer.alloc(960*15,12).toString('base64'))
-        for(let i=0;i<90;i++){step();assert.equal(previous,0)}
-        assert.equal(s.writes,0)
-      }
-      step(3100)
-      await flush()
-      assert.equal(lines[0],direct?'Queued for Envy.':'Did you mean Envy?')
-      assert.equal(s.writes,Number(direct))
-      for(let i=0;i<100;i++)step()
-      if(mode==='failed announcement')assert.ok(sent.some(m=>m.content?.includes('Check Agent status')))
-      emit('input_transcript.delta','Yes.')
-      step(1800)
-      await flush()
-      assert.equal(s.writes,Number(direct||mode==='unclear'),mode)
-      if(s.job)assert.equal(s.job.recipient,'Envy')
-    }finally{await live.close()}
-  }
-})
-
-test('join delayed mic fragments after a conversational lead-in before dispatch',async()=>{
-  const s=setup()
-  s.turns.input('Yeah, tell Roy to reply with Gold',0)
-  s.turns.tick(2000,true)
-  await flush()
-  assert.equal(s.writes,0)
-  s.turns.input('en Bell',2300)
-  s.turns.tick(4000,true)
-  await flush()
-  assert.equal(s.writes,0)
-  s.turns.tick(5400,true)
-  await flush()
-  assert.equal(s.job.recipient,'Roy')
-  assert.equal(s.job.message,'reply with Golden Bell')
-  assert.equal(s.writes,1)
-})
-
-test('a recent repeat or truncated replay in this call reads the reply without a second job',async()=>{
-  const s=setup()
-  await s.say('Tell Roy to reply with Golden Bell.')
-  const {id,message}=s.job
-  await workerAction({op:'claim',id,agents,digest:createHash('sha256').update(message).digest('hex')},s.box)
-  await workerAction({op:'finish',id,reply:'Golden Bell'},s.box)
-  const before=s.writes
-  for(const text of ['Tell Roy to reply with Gold','Yeah, tell Roy to reply with Golden Bell']){
-    assert.match(await s.say(text),/Roy already replied.*Golden Bell/)
-    assert.equal(s.writes,before)
-  }
-  await s.say('OK, tell Roy to reply with Silver Moon.')
-  assert.equal(s.writes,before+1)
-})
-
-test('directory answers access questions without sending, never converts quotes or negatives',async()=>{
-  const s=setup()
-  for(const q of ['Can you message Roy?', 'Why can’t you message Roy?', 'Okay, can you contact Roy?']){
-    assert.equal(await s.say(q),'Yes, I can send a message to Roy.')
-  }
-  for(const text of ['Yeah, tell me about Roy','Yeah, don’t tell Roy hello','I said yeah, tell Roy hello',
-      'Okay, if I tell Roy hello','Yeah, “tell Roy hello”','No, tell Roy hello','Yeah, ask Wrath for an update']){
-    await s.say(text)
-  }
-  assert.equal(s.writes,0)
-  s.policy.outgoing=['Envy']
-  assert.match(await s.say('Can you message Roy?'),/disabled/)
-  assert.match(await s.say('Yeah, tell Roy hello'),/Nothing sent/)
-  assert.equal(s.writes,0)
-})
-
-test('a full-name state inquiry queues Roy once and preserves the body for the paired worker',async()=>{
-  const s=setup()
-  s.turns.input('Ask Roy',0)
-  s.turns.input(' Mustang',650)
-  s.turns.input(' what is the current state?',1300)
-  s.turns.tick(4400,false)
-  await flush()
-  assert.equal(s.writes,1)
-  assert.equal(s.job.recipient,'Roy')
-  assert.equal(s.job.message,'Mustang what is the current state?')
-  const claim={op:'claim',id:s.job.id,agents,digest:createHash('sha256').update(s.job.message).digest('hex')}
-  assert.equal((await workerAction(claim,s.box)).recipient,'Roy')
-  assert.equal(await workerAction(claim,s.box),null)
-})
-
-for(const missing of [true,false])test('Roy reply stays live, only settle on complete writes, missing='+missing,async t=>{
+for(const scenario of ['missing','normal','no-notice','late'])test('only settle a rendered reply, '+scenario,async t=>{
+  const missing=scenario==='missing'
+  let available=scenario!=='late'
   t.mock.timers.enable({apis:['Date'],now:100000})
   const s=setup(),spoken=[],closed=[]
   const socket=Object.assign(new EventEmitter(),{socket:new EventEmitter(),send(){},close(){}})
   const live=liveConversation({scoped:true,adaptive:true,duplex:true,create:()=>socket,box:s.box,route,
-    readReply:async key=>{assert.equal(key,s.job.id);return 'Roy replied. Ready.'},
+    plan:async user=>({action:user.startsWith('Ask')?'message_agent':'list_agents',targets:['Roy'],body:'what is the current state?'}),
+    readReply:async key=>{assert.equal(key,s.job.id);if(available)return 'Roy replied. Ready.'},
     settle:key=>closed.push(key),log:()=>{},send:async()=>({}),gate:{reset(){},push:pcm=>({pcm})},
-    narrate:async line=>{spoken.push(line);return {pcm:Buffer.alloc(960*12,8),turn:{assistant:line}}}})
+    narrate:async line=>{spoken.push(line);if(scenario==='no-notice'&&spoken.length===1)return;return {pcm:Buffer.alloc(960*12,8),turn:{assistant:line}}}})
   t.after(()=>live.close())
   const emit=(type,delta)=>socket.emit('event',{type:'session.'+type,delta})
   emit('started')
   emit('input_transcript.delta','Ask Roy Mustang what is the current state?')
   let previous=false
-  for(let i=0;i<450;i++){
+  const late=scenario==='late'
+  for(let i=0;i<(late?950:450);i++){
+    if(late&&[190,390].includes(i))emit('input_transcript.delta','Can you message Roy?')
+    if(late&&i===510){
+      assert.deepEqual(closed,[])
+      assert.equal(s.writes,1)
+      available=true
+    }
     t.mock.timers.tick(20)
     const frame=Buffer.alloc(961)
     if(previous&&!(missing&&spoken.length===2))frame[0]=2
@@ -262,12 +67,135 @@ for(const missing of [true,false])test('Roy reply stays live, only settle on com
     previous=!!(flags&1)
     if(i%10===0)await flush()
   }
-  assert.deepEqual(spoken,['Queued for Roy.','Roy replied. Ready.'])
+  assert.deepEqual(spoken,['Queued for Roy.',...(late?Array(2).fill('Messaging is enabled for Roy.'):[]),'Roy replied. Ready.'])
   assert.deepEqual(closed,missing?[]:[s.job.id])
   emit('input_transcript.delta','Can you message Roy?')
   t.mock.timers.tick(3500)
   live.step(Buffer.alloc(961))
   await flush()
-  assert.equal(spoken.at(-1),'Yes, I can send a message to Roy.')
+  assert.equal(spoken.at(-1),'Messaging is enabled for Roy.')
   assert.equal(s.writes,1)
 })
+
+const task=(...targets)=>({action:targets.length>1?'start_huddle':'request_agent_task',targets,body:'Check both lighthouse logs.'})
+const mic={source:'mic',current:()=>true,sending(){},queued(){}}
+const proof=job=>({v:2,op:'claim',id:job.id,digest:createHash('sha256').update(job.message).digest('hex')})
+test('arbitrary authorized names and a changed directory work without rebuilding',async()=>{
+  for(const name of [...agents,'AnyNewPeer']){
+    const s=setup()
+    if(!agents.includes(name)){
+      s.policy.outgoing.push(name)
+      s.policy.roster.push(name)
+      s.policy.bindings.push({name,pin:crypto.randomUUID(),label:name})
+    }
+    await route(task(name),s.box,mic,'Please ask '+name+' to check.',s.policy)
+    const job=s.job
+    assert.equal(job.recipient,name)
+    assert.equal(JSON.parse(job.message).action,'request_agent_task')
+    assert.equal(await workerAction({...proof(job),digest:'wrong'},s.box),null)
+    assert.deepEqual(await workerAction(proof(job),s.box),{id:job.id,v:2})
+    assert.equal(await workerAction(proof(job),s.box),null)
+    await workerAction({op:'finish',id:job.id,reply:'Ready'},s.box)
+    assert.equal(s.job.phase,'done')
+  }
+})
+test('partial participant lists, missing pins, denial, duplicate and stale decisions never dispatch',async()=>{
+  for(const [names,user] of [[['Roy'],'Tell Rory'],[['Roy'],'Ask Roy to huddle with Hawkeye'],
+    [['Roy','Roy'],'Roy'],[['Roy','Missing'],'Roy and Missing'],[['Roy'],'Tell him']]){
+    const s=setup()
+    await route(task(...names),s.box,mic,user,s.policy)
+    assert.equal(s.writes,0)
+  }
+  for(const change of ['pin','huddle','outgoing','at']){
+    const s=setup()
+    const submit=()=>route(task('Roy','Hawkeye'),s.box,mic,'Ask Roy and Hawk Eye.',s.policy)
+    await submit()
+    const job=s.job
+    assert.equal(job.participants.length,2)
+    await submit()
+    assert.equal(s.writes,1)
+    if(change==='outgoing')s.policy.outgoing=['Roy']
+    else if(change==='at')s.policy.at=1
+    else s.policy.bindings.find(p=>p.name==='Hawkeye')[change]='other'
+    assert.equal(await workerAction(proof(job),s.box),null)
+  }
+})
+test('only a current turn with a unique heard reply may use implicit focus',async()=>{
+  for(const peers of [[],['Roy'],['Roy','Hawkeye']]){
+    const s=setup()
+    await route(task('Roy'),s.box,{...mic,heard:{peers}},'Tell him to proceed.',s.policy)
+    assert.equal(s.writes,peers.length===1?1:0)
+  }
+})
+test('a new turn supersedes a slow proposal before dispatch',async()=>{
+  const s=setup()
+  let resolve
+  s.turns.plan=()=>new Promise(r=>{resolve=r})
+  s.turns.input('Ask Roy',0)
+  s.turns.tick(4000,true)
+  await flush()
+  s.turns.input('Actually stop')
+  resolve(task('Roy'))
+  await flush()
+  assert.equal(s.writes,0)
+})
+test('a job remains accepted past the old deadline and can finish after disconnect',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:100000})
+  const s=setup()
+  await route(task('Roy'),s.box,mic,'Ask Roy',s.policy)
+  await workerAction(proof(s.job),s.box)
+  s.turns.close()
+  t.mock.timers.tick(3600000)
+  assert.match(await route({action:'get_task_status',targets:[]},s.box),/accepted/)
+  await workerAction({op:'finish',id:s.job.id,reply:'Verified'},s.box)
+  assert.equal(s.job.reply,'Verified')
+})
+
+const madrid='Roy said, “Madrid is the capital of Spain.” Hawkeye said, “The capital of Spain is Madrid.”'
+const plain=madrid.replace(/[“”]/gu,'')
+for(const mode of ['plain','quoted','missing-peer','wrong-city','failed','interrupted']){
+  test('two-peer readback on the original Live call: '+mode,async t=>{
+    t.mock.timers.enable({apis:['Date'],now:100000})
+    const s=setup(),closed=[],events=[],requests=[],contexts=[]
+    const socket=Object.assign(new EventEmitter(),{socket:new EventEmitter(),send(){},close(){}})
+    const live=liveConversation({scoped:true,adaptive:true,duplex:true,create:()=>socket,box:s.box,route,
+      plan:async (user,dir,context)=>{
+        contexts.push(context)
+        return contexts.length===1?{...task('Roy','Hawkeye'),body:'Capital of Spain'}:{action:'list_agents',targets:['Roy']}
+      },
+      readReply:async id=>{assert.equal(id,s.job.id);return madrid},
+      log:event=>events.push(event),settle:key=>closed.push(key),send:async()=>({}),gate:{reset(){},push:pcm=>({pcm})},
+      narrate:async line=>{
+        let assistant=line
+        if(line===plain){
+          requests.push(line)
+          if(mode==='quoted')assistant=madrid.replace(/[“”]/gu,'"')
+          if(mode==='failed'||mode==='missing-peer'&&requests.length===1)assistant=plain.split(' Hawkeye')[0]
+          if(mode==='wrong-city'&&requests.length===1)assistant=plain.replace('Madrid','Lisbon')
+          if(mode==='interrupted')live.close()
+        }
+        return {pcm:Buffer.alloc(960*12,8),turn:{assistant}}
+      }})
+    t.after(()=>live.close())
+    const say=delta=>socket.emit('event',{type:'session.input_transcript.delta',delta})
+    socket.emit('event',{type:'session.started'})
+    say('Huddle with Roy and Hawkeye about the capital of Spain.')
+    let previous=false
+    for(let i=0;i<600;i++){
+      if(i===350)say('Can I contact Roy?')
+      t.mock.timers.tick(20)
+      const frame=Buffer.alloc(961)
+      if(previous)frame[0]=2
+      previous=!!(live.step(frame)[0]&1)
+      if(i%10===0)await flush()
+      if(mode==='interrupted'&&requests.length)break
+    }
+    const verified=!['failed','interrupted'].includes(mode)
+    assert.equal(requests.length,['missing-peer','wrong-city','failed'].includes(mode)?2:1)
+    assert.equal(s.writes,1)
+    assert.deepEqual(closed,verified?[s.job.id]:[])
+    assert.equal(events.includes('agent reply played'),verified)
+    assert.equal(events.includes('huddle saved for inbox'),mode==='failed')
+    assert.deepEqual(contexts[1]?.heard,verified?{peers:['Roy','Hawkeye'],reply:madrid}:undefined)
+  })
+}

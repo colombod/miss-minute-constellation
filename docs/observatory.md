@@ -68,9 +68,9 @@ The timer submits a fresh snapshot about every minute. A missing or 150-second-o
 
 ## Paired remote agents
 
-On the badge say “Tell Roy to reply with ready.” You can also use “Tell Roy Mustang to reply with ready.” The gateway queues the request for Roy. The worker recognizes the rest of the registered name at the beginning of the message. Use one recipient per direct message. For two peers, use the explicit Huddle command below. “Queued” means the gateway accepted the job. A reply verifies completion.
+On the badge say “Tell Roy to reply with ready.” You can also use “Tell Roy Mustang to reply with ready.” The gateway queues the request for Roy. The model receives current full labels and route names. The worker validates each pinned recipient. Use one recipient per direct message. For two peers, use the explicit Huddle command below. “Queued” means the gateway accepted the job. A reply verifies completion.
 
-For a Wi-Fi Live request, wait in the same call after the queue receipt. Miss Minute checks for that request’s reply and reads it aloud when ready. Speak again when the five bars return. If you end the call, change turns before delivery or the badge cannot confirm playback, the inbox can deliver the reply later. Inbox playback by itself does not open the microphone. The normal idle and call time limits still apply.
+For a Wi-Fi Live request, wait in the same call after the queue receipt. Miss Minute checks for that request’s reply and reads it aloud when ready. Speak again when the five bars return. If you end the call or the badge cannot confirm playback, the inbox can deliver the reply later. Inbox playback by itself does not open the microphone. The normal idle and call time limits still apply.
 
 Pair the remote Instance with Observatory through Constellation Computer. Check the inspected identity, enabled status and remote workspace. In Miss Minute's **Roles & relationships**, create an active send-only relationship for that instance ID under **Wearable assistant**. Keep receive and detail sharing off unless separately required. The worker uses the pairing's private certificate and credential, verifies the live identity, then opens ACP over secure WebSocket. It ignores executable names from the roster. A handshake timeout gets one retry before starting a session. A submitted prompt is never retried.
 
@@ -85,8 +85,8 @@ mkdir -p "$worker/constellation" "$overrides"
 test -x "$worker/.acp-venv/bin/python" || uv venv --python /usr/bin/python3 "$worker/.acp-venv"
 uv pip install --python "$worker/.acp-venv/bin/python" -r scripts/requirements-paired.txt
 install -m 600 scripts/wrath.py scripts/paired_acp.py "$worker/scripts/"
-install -m 600 constellation/directory.py "$worker/constellation/"
-install -m 600 constellation/directory.py "$instance/bin/"
+install -m 600 constellation/directory.py constellation/peers.py constellation/enroll_huddles.py "$worker/constellation/"
+install -m 600 constellation/directory.py constellation/peers.py constellation/enroll_huddles.py "$instance/bin/"
 install -m 600 home/paired-agent.conf "$overrides/"
 systemctl --user daemon-reload
 systemctl --user restart miss-minute-constellation.service
@@ -127,7 +127,7 @@ Use HTTPS or loopback HTTP. Client-only endpoints cannot be called.
 - `/call reports summary {"week":4}` requests one call through ACP permission policy.
 
 Instance automatic approval can decide without prompting. With Ask, use a client
-that displays permission requests. Denial or timeout prevents the call. A transport
+that displays permission requests. Denial or cancellation before approval prevents the call. A transport
 failure after approval can leave the outcome unknown. Do not blindly retry.
 Tool commands and results are recorded locally like other Talk turns. They are
 excluded from Eve context. Avoid secrets in arguments and results. HTTP credentials
@@ -139,7 +139,7 @@ Reconnect the ACP client. No voice gateway redeploy is needed.
 
 ## Request foreground work by voice
 
-Say “Tell Hawkeye, new task, plan a morning agenda and report the finish time.”
+For example, ask “Can Hawkeye plan a morning agenda and report the finish time?” No command prefix is required.
 The worker checks the existing minute-voice send grant, the Miss Minute owner's
 operational-coordination send assignment and an active owner assignment permitting
 receipt from Miss Minute on the pinned target. Disable the coordination relationship
@@ -161,9 +161,9 @@ a timed-out request. Ordinary messages retain their existing conversation sessio
 
 The paired Constellation installation uses [Conversations Huddles](https://github.com/microsoft/amplifier-constellation-conversations/blob/main/docs/huddles.md).
 The existing badge directory and the Huddle roster have different scopes.
-This setup enrolls Miss Minute, Roy Mustang and Hawkeye in the private
-`minute-coordination` namespace. Check the existing contact IDs and labels
-before setup. This deployment uses `minute`, `roy` and `default` respectively.
+Use the current installation IDs, labels, namespace and owner from Conversations.
+The examples below assume these particular peers have already been enrolled.
+Their names and IDs are not defaults. Check the signed directory after syncing.
 
 - In a Companion call, say “List Huddle peers” or “Huddle with Roy and Hawkeye
   about how to check speaker quality.” Only the topic is shared. The adapter
@@ -172,10 +172,10 @@ before setup. This deployment uses `minute`, `roy` and `default` respectively.
   Room membership does not authorize work. A saved post does not prove delivery.
 - On Wi-Fi Live, say “Tell Hawkeye, huddle about a short microphone check.”
   For both peers, say “Ask Roy Mustang, start a Huddle with Hawkeye about the capital of Spain.”
-  The gateway addresses Roy and the signed message explicitly names Hawkeye.
+  The signed job carries both identities and the discussion topic separately.
   The worker checks both voice routes and coordination permissions before opening
   one room. Each peer receives just the shared topic. Both replies must be saved
-  before the worker returns an attributed summary within the 320-unit gateway limit.
+  before the worker returns an attributed summary within the 1,200-unit gateway limit.
   The signed, claimed gateway dispatch provides
   the external source. The holder is identified by possession of the paired
   badge. The worker verifies the peer receipt and the room's returned outcome
@@ -188,10 +188,10 @@ before setup. This deployment uses `minute`, `roy` and `default` respectively.
 
 Install the HTTP MCP dependencies above. Update the agent and worker together,
 including `constellation/huddles.py` in the Instance bin directory,
-`constellation/enroll_huddles.py` in the worker constellation directory and
+`constellation/peers.py` and `constellation/enroll_huddles.py` in both the worker constellation and Instance bin directories and
 `scripts/huddle_delivery.py` in the worker scripts directory. The worker needs
-its existing paired ACP environment. Run `python3 constellation/enroll_huddles.py
-"$HOME/.local/share/agent-conversations" "$MM"` on the host with the correct
+its existing paired ACP environment. Prepare the [private site JSON](companion.md) from registered Conversations contacts before enrollment. Run `python3 constellation/enroll_huddles.py
+"$HOME/.local/share/agent-conversations" "$MM" "$SITE_JSON"` on the host with the correct
 contact bindings. It checks existing registrations and keeps scoped credentials
 in the host's private secrets directory. Never copy tokens into prompts.
 For browser calls, the Conversations owner enables the [host-wide Companion switch](companion.md#enable-browser-calling).

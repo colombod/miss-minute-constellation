@@ -85,7 +85,7 @@ def coordinate(context, question, call, notify=None):
                 if item['id'] != context['post']:
                     continue
                 if (item['agent_id'] != context['peer'] or item['text'] != question
-                        or 'minute' not in item['target_agent_ids'] or item['kind'] != 'message'):
+                        or context['installation'].rsplit('.',1)[-1] not in item['target_agent_ids'] or item['kind'] != 'message'):
                     return 'The peer report could not be verified.'
                 key = operation([context['installation'], context['room']], context['post'])
                 report = context['peer'] + ' reports: ' + question
@@ -99,41 +99,24 @@ def coordinate(context, question, call, notify=None):
                 break
             after = page['next_cursor']
         return 'The Huddle post could not be verified.'
-    question = ' '.join(question.split())
-    # Consume only affirmative lead-ins and direct corrections. Never search
-    # arbitrary quoted or negated speech for an embedded command.
-    lead = re.compile(r'^(?:yes|okay|ok|please|miss minute|can you|could you|i want you to|'
-                      r'(?:no,? )?i (?:already )?(?:said|say|asked|told)(?: you)?(?: to)?)[,: ]+', re.I)
-    for _ in range(6):
-        match = lead.match(question)
-        if not match:
-            break
-        question = question[match.end():]
-        if (question[:1], question[-1:]) in [('"', '"'), ('“', '”')]:
-            question = question[1:-1].strip()
+    plan=question
     directory = call('companion_huddles', {})
     if len(directory['installations']) != 1:
         return 'Choose a single installed Huddle connection first.'
     installation = directory['installations'][0]['id']
     info = call('companion_huddles', dict(installation_id=installation))
     peers = [p for p in info['roster']['items'] if p['id'] != installation]
-    if re.fullmatch(r'(?:list|show)(?: my)? huddle peers[?.!]*', question, re.I):
+    if plan['action']=='list_agents':
         return 'Huddle peers: ' + (', '.join(p['label'] for p in peers) or 'none')
-    match = re.fullmatch(r'(?:(?:start|open) (?:a |the |to )?)?huddle with (.+?)(?: about | on |: )(.+)', question, re.I | re.S)
-    if not match:
-        return 'Say “Huddle with Roy and Hawkeye about” followed by the question to share.'
-    chosen = []
-    for name in re.split(r'\s+and\s+|,\s*', match[1], flags=re.I):
-        target = name.strip().casefold()
-        names = {target, 'hawkeye'} if target == 'hawk eye' else {target}
-        hits = [p for p in peers if names.intersection(
-                (p['label'].casefold(), p['label'].split()[0].casefold(), p['agent_id'].casefold()))]
-        if len(hits) != 1 or hits[0] in chosen:
+    chosen=[]
+    for name in plan['targets']:
+        hits=[p for p in peers if ''.join(name.casefold().split()) in (p['agent_id'].casefold(),''.join(p['label'].casefold().split()))]
+        if len(hits)!=1 or hits[0] in chosen:
             return 'Please specify distinct, enrolled Huddle peers.'
         chosen.append(hits[0])
-    topic = re.sub(r'[.!?] +read both replies aloud[.!?]*$', '', match[2].strip(), flags=re.I)
-    if not topic or len(topic.encode()) > 2000 or len(chosen) > 7:
-        return 'Please shorten the topic or choose at most seven peers.'
+    topic=plan['body'].strip()
+    if plan['action']!='start_huddle' or not topic or len(topic.encode())>2000 or not 1<=len(chosen)<=7:
+        return 'I could not verify the Huddle request.'
     common = dict(installation_id=installation, delegation_id=context['delegation'])
     scope = [installation, context.get('call'), context['delegation']]
     room = write('companion_huddle_ensure', dict(**common, request_id=operation(scope, 'ensure'),

@@ -1,27 +1,19 @@
-import {voiceCommand} from './voice-command.mjs'
 import {policy} from './voice-policy.mjs'
-import {command} from './review.mjs'
 import {audible} from './guard.mjs'
-
-const normalize=s=>s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu,'')
-import {memoryIntent} from './memory.mjs'
-// Only input transcript events append to a request. Neither agent output,
-// saved conversation nor a delegation's metadata may issue an action.
 export class LiveTurns {
   generation=0
   open=true
-  constructor({questionKey="",route,box,consult,review,settle,report,remember,log}) {
-    Object.assign(this,{questionKey,route,box,consult,review,settle,report,remember,log})
-  }
+  constructor(options){Object.assign(this,options)}
   cut(disconnected=false){
+    this.draft=undefined
     this.reviewed=undefined
     this.questionKey=''
     if(!disconnected&&this.turn?.key)this.settle?.(this.turn.key)
     this.generation++
     this.abort?.abort()
-    this.draft=this.turn=this.delegation=undefined
+    this.turn=this.delegation=undefined
   }
-  close(){this.open=false;this.cut(true)}
+  close(){this.open=false;this.cut(true);this.heard=this.pendingJob=undefined}
   input(delta,at=Date.now()){
     if(!this.open)return
     if(!this.turn && !delta.trim())return
@@ -30,7 +22,6 @@ export class LiveTurns {
       if(this.turn.key)this.settle?.(this.turn.key)
       this.generation++
       this.abort?.abort()
-      if(this.draft&&!this.draft.heard)this.draft=undefined
       this.turn=undefined
     }
     const turn=this.turn??={text:'',spoken:'',at,delegation:this.delegation,questionKey:this.questionKey}
@@ -49,93 +40,75 @@ export class LiveTurns {
     if(!t)return
     t.spoken=(t.spoken+delta).slice(-6000)
     t.lastOutput=at
-    if(this.draft&&!this.draft.heard)this.draft.words+=delta
   }
   tick(at,drained){
     const t=this.turn
     if(!t)return
-    // Input arrives as fragments with no final marker. Allow a longer
-    // gap inside an outbound command before committing an external action.
-    const delay=this.box?.directory&&voiceCommand(t.text,true)?3000:policy.sealMs
-    if(!t.sealed&&at-t.at>=delay){
+    if(!t.sealed&&at-t.at>=policy.sealMs){
       t.sealed=true
       t.pending=true
       this.fulfill(t).catch(()=>this.log('turn failed')).finally(()=>{t.pending=false})
     }
-    if(t.sealed&&!t.pending&&drained&&t.lastOutput&&at-t.lastOutput>policy.quietMs){
-      if(this.draft&&!this.draft.heard){
-        const words=normalize(this.draft.words)
-        const body=normalize(this.draft.message)
-        const offset=words.indexOf(body)
-        const suffix=words.slice(offset+body.length)
-        this.draft.heard=this.draft.choice?words===body:offset>=0 &&
-          (this.draft.response?suffix.includes('confirmreply'):/confirmsend|confermainvio/.test(suffix))
-      }
-      if(!t.saved&&t.spoken.trim()){
-        t.saved=true
-        if(t.review&&normalize(t.spoken).includes(normalize(t.phrase)))this.reviewed=t.review
-        if(t.key){this.settle?.(t.key);t.key=undefined}
-        if(!t.memory)this.remember(t.text.trim(),t.spoken.trim()).catch(()=>this.log('history unavailable'))
-      }
+    if(t.sealed&&!t.pending&&drained&&t.lastOutput&&at-t.lastOutput>policy.quietMs&&!t.saved&&t.spoken.trim()){
+      t.saved=true
+      if(t.draft&&t.spoken===t.expected)this.draft=t.draft
+      if(t.review&&t.spoken.includes(t.phrase))this.reviewed=t.review
+      if(t.key){this.settle?.(t.key);t.key=undefined}
+      if(t.action==='conversation'&&!t.receipt)this.remember(t.text.trim(),t.spoken.trim()).catch(()=>this.log('history unavailable'))
     }
   }
   async fulfill(t){
     const generation=this.generation
-    const current=()=>audible(this.open,generation,this.generation)
-    const text=t.text.trim()
-    if(!text)return
-    // A recipient answer belongs only to the next uninterrupted mic turn.
-    const choice=this.draft?.heard?this.draft.choice:undefined
-    if(this.draft?.choice)this.draft=undefined
-    const mic={source:'mic',current,questionKey:t.questionKey,choice,
-      previous:this.previous,queued:job=>{this.previous=job;t.outgoing=job.id},
-      sending:()=>{if(current())t.sending=true},
-      clarify:(choice,prompt)=>{
-        if(!current())return
-        this.draft={choice,message:prompt,words:'',heard:false}
-        t.replyDraft=this.draft
-      },
-      receipt:()=>{if(current())t.receipt=true},
-      heardId:this.draft?.heard?this.draft.id:undefined,
-      response:this.draft?.response,
-      clear:()=>{if(current())this.draft=undefined},
-      draft:(id,message,response)=>{
-        if(!current())return
-        this.draft={id,message,response,words:'',heard:false}
-        if(response)t.replyDraft=this.draft
-      }}
+    const current=()=>this.turn===t&&audible(this.open,generation,this.generation)
+    const user=t.text.trim()
+    if(!user)return
+    if(!this.plan){t.action='conversation';return}
+    const draft=this.draft
+    this.draft=undefined
+    this.abort=new AbortController()
+    const signal=this.abort.signal
     let line
     try{
-      const follow=Date.now()-this.lastWork<60000&&/^(?:anything back yet|any word back|any updates|did (?:he|they) (?:reply|get back to us|finish)|what did (?:he|they) say)[.?!]*$/i.test(text)
-      line=await this.route(!t.questionKey&&follow?'Agent status':text,this.box,mic)
+      const directory=await this.box.directory?.()
       if(!current())return
-      if(line){
-        this.lastWork=Date.now()
-        this.log('handoff result')
-      }else if(this.review&&command(text)){
-        const result=await this.review(text,this.reviewed)
+      const proposal=await this.plan(user,directory,{heard:this.heard,boundQuestion:!!t.questionKey,playedDraft:!!draft,
+        pending:this.pendingJob?.participants},signal)
+      if(!current())return
+      const action=t.action=proposal.action
+      this.log('voice decision '+action)
+      const mic={draft,offer:d=>{t.draft=d},current,source:'mic',questionKey:t.questionKey,heard:this.heard,
+        previous:this.previous,sending:()=>{t.sending=true},queued:job=>{
+          this.previous=job
+          if(this.open)this.pendingJob=job
+          this.heard=undefined
+        }}
+      if(t.questionKey)line=await this.route(proposal,this.box,mic,user,directory)
+      else if(action==='conversation'&&!t.delegation||action==='paced_count'||action==='resume_count'){
+        t.number=proposal.number
+        return
+      }else if(action==='conversation'||action==='reason'){
+        t.key=crypto.randomUUID()
+        line=await this.consult(user,signal,t.key)
+      }else if(['remember','recall_memory','forget_memory'].includes(action)){
+        t.memory=true
+        line=await this.memory(proposal,signal)
+      }else if(action==='review'){
+        const result=await this.review(proposal,this.reviewed)
         if(!current())return
         this.reviewed=undefined
         t.review=result.review
         t.phrase=result.phrase
         line=result.line
-      }else if(!t.questionKey && (t.delegation||memoryIntent(text))){
-        t.memory=memoryIntent(text)
-        this.abort=new AbortController()
-        const signal=AbortSignal.any([this.abort.signal,AbortSignal.timeout(24000)])
-        const key=crypto.randomUUID()
-        if(!t.memory)t.key=key
-        line=await this.consult(text,signal,key)
-        this.log(t.memory?'native memory result':'eve result')
-      }
+      }else line=await this.route(proposal,this.box,mic,user,directory)
     }catch{
-      line=t.memory?'I could not verify Constellation Memory. Please check Observatory.':'I could not verify the result. Please check the status before trying again.'
-      this.log('lookup unavailable')
+      this.log('voice decision or execution unavailable')
+      line='I could not verify the outcome. Please check the status before trying again.'
     }
-    if(!line||!current())return
-    t.routed=true
+    if(!current())return
+    t.expected=line
+    t.receipt=t.routed=true
     t.spoken=''
     t.lastOutput=undefined
-    await this.report(t.delegation??null,line)
+    await this.report(t.delegation??null,line||'I could not verify that request.')
   }
 }
