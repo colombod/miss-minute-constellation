@@ -122,3 +122,38 @@ class HuddleTests(unittest.TestCase):
                         run()
                 else:
                     self.assertEqual(run(),'Time is up')
+
+    def test_spoken_correction(self):
+        source = [dict(role='user', text=' '), dict(role='assistant', text='old response'),
+                  dict(role='user', text='I said, "Huddle with Roy and Hawk Eye about the meeting."')]
+        text, ctx = huddles.unpack(huddles.REQUEST+'abc; '+huddles.SOURCE+json.dumps(source)+'\n\nRecent conversation,')
+        peers = [dict(id='r', label='Roy Mustang', agent_id='roy'),dict(id='h',label='Hawkeye',agent_id='hawkeye')]
+        call = Mock(side_effect=[dict(installations=[dict(id='m')]),dict(roster=dict(items=peers)),dict(membership='revoked')])
+        huddles.coordinate(ctx, text, call)
+        self.assertEqual(call.call_args.args[1]['peer_installation_ids'],['r','h'])
+
+        self.assertEqual(call.call_args.args[1]['purpose'], 'the meeting.')
+
+    def test_ambiguous_spoken_name_never_writes(self):
+        peers = [dict(id='h', label='Hawkeye', agent_id='hawkeye'),
+                 dict(id='other', label='Hawk Eye', agent_id='other')]
+        call = Mock(side_effect=[dict(installations=[dict(id='m')]), dict(roster=dict(items=peers))])
+        result = huddles.coordinate(dict(delegation='d'), 'Huddle with Hawk Eye about timing', call)
+        self.assertIn('distinct', result)
+        self.assertEqual(call.call_count, 2)
+
+    def test_browser_voice_corrections(self):
+        peers = [dict(id='r', label='Roy Mustang', agent_id='roy'),dict(id='h',label='Hawkeye',agent_id='hawkeye')]
+        for speech, accepted in [
+            ('Yes, start to huddle with Roy and Hawk Eye about the capital of Italy', True),
+            ('No, I say to start a huddle with Roy and Hawkeye about the capital of Italy', True),
+            ('I told you, I already told you huddle with Roy and Hawkeye about the capital of Italy', True),
+            ('Do not start a huddle with Roy and Hawkeye about the capital of Italy', False),
+            ('Huddle with Roy and Okai about the capital of Italy', False)]:
+            with self.subTest(speech=speech):
+                call=Mock(side_effect=[dict(installations=[dict(id='m')]),dict(roster=dict(items=peers)),dict(membership='revoked')])
+                huddles.coordinate(dict(delegation='d'),speech,call)
+                self.assertEqual(call.call_count, 3 if accepted else 2)
+                if accepted:
+                    self.assertEqual(call.call_args.args[1]['purpose'],'the capital of Italy')
+                    self.assertEqual(call.call_args.args[1]['peer_installation_ids'],['r','h'])

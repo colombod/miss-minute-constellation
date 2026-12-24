@@ -50,7 +50,7 @@ def unpack(text):
         groups = json.loads(source)
         if not isinstance(groups, list) or not all(isinstance(g, dict) and isinstance(g.get('text'), str) for g in groups):
             raise ValueError
-        human = ' '.join(g['text'].strip() for g in groups if g.get('role') == 'user')
+        human = ' '.join(g['text'].strip() for g in groups if g.get('role') == 'user' and g['text'].strip())
         return human, dict(delegation=delegation)
     return text, None
 
@@ -99,6 +99,18 @@ def coordinate(context, question, call, notify=None):
                 break
             after = page['next_cursor']
         return 'The Huddle post could not be verified.'
+    question = ' '.join(question.split())
+    # Consume only affirmative lead-ins and direct corrections. Never search
+    # arbitrary quoted or negated speech for an embedded command.
+    lead = re.compile(r'^(?:yes|okay|ok|please|miss minute|can you|could you|i want you to|'
+                      r'(?:no,? )?i (?:already )?(?:said|say|asked|told)(?: you)?(?: to)?)[,: ]+', re.I)
+    for _ in range(6):
+        match = lead.match(question)
+        if not match:
+            break
+        question = question[match.end():]
+        if (question[:1], question[-1:]) in [('"', '"'), ('“', '”')]:
+            question = question[1:-1].strip()
     directory = call('companion_huddles', {})
     if len(directory['installations']) != 1:
         return 'Choose a single installed Huddle connection first.'
@@ -107,13 +119,15 @@ def coordinate(context, question, call, notify=None):
     peers = [p for p in info['roster']['items'] if p['id'] != installation]
     if re.fullmatch(r'(?:list|show)(?: my)? huddle peers[?.!]*', question, re.I):
         return 'Huddle peers: ' + (', '.join(p['label'] for p in peers) or 'none')
-    match = re.fullmatch(r'(?:please )?(?:start a |open a )?huddle with (.+?)(?: about | on |: )(.+)', question, re.I | re.S)
+    match = re.fullmatch(r'(?:(?:start|open) (?:a |to )?)?huddle with (.+?)(?: about | on |: )(.+)', question, re.I | re.S)
     if not match:
         return 'Say “Huddle with Roy and Hawkeye about” followed by the question to share.'
     chosen = []
     for name in re.split(r'\s+and\s+|,\s*', match[1], flags=re.I):
-        hits = [p for p in peers if name.strip().casefold() in
-                (p['label'].casefold(), p['label'].split()[0].casefold(), p['agent_id'].casefold())]
+        target = name.strip().casefold()
+        names = {target, 'hawkeye'} if target == 'hawk eye' else {target}
+        hits = [p for p in peers if names.intersection(
+                (p['label'].casefold(), p['label'].split()[0].casefold(), p['agent_id'].casefold()))]
         if len(hits) != 1 or hits[0] in chosen:
             return 'Please specify distinct, enrolled Huddle peers.'
         chosen.append(hits[0])
