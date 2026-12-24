@@ -25,6 +25,8 @@ flowchart LR
 
 For **“Tell Hawkeye, huddle about …”**, the authenticated job binds the peer and request. The worker opens a room, checks Hawkeye's posted reply and saves a matching outcome. The gateway can speak it in the same call or retain it for the inbox. This path does not open a Companion browser call or require its voice credential.
 
+For **“Ask Roy Mustang, start a Huddle with Hawkeye about …”**, the badge sends one gateway job to Roy. Its signed body names the second participant. The worker requires both outgoing routes and both coordination grants, then posts one shared topic addressed to both peers. It checks each reply against its saved receipt and returns one attributed outcome. The gateway verifies narration against that outcome. The badge acknowledges playback and continues listening while Live remains open.
+
 ### Path B — the upstream browser experience
 
 You click **Call Miss Minute** in Companion. Constellation Conversations owns the browser call and uses the host's OpenAI credential. The live model may speak directly. Only delegated requests enter the Miss Minute Instance. Browser voice usage is outside the badge ledger. A delegated Eve request still goes through our metered gateway.

@@ -64,7 +64,7 @@ The timer submits a fresh snapshot about every minute. A missing or 150-second-o
 
 ## Paired remote agents
 
-On the badge say “Tell Roy to reply with ready.” You can also use “Tell Roy Mustang to reply with ready.” The gateway queues the request for Roy. The worker recognizes the rest of the registered name at the beginning of the message. Use one recipient per request. “Queued” means the gateway accepted the job. A reply verifies completion.
+On the badge say “Tell Roy to reply with ready.” You can also use “Tell Roy Mustang to reply with ready.” The gateway queues the request for Roy. The worker recognizes the rest of the registered name at the beginning of the message. Use one recipient per direct message. For two peers, use the explicit Huddle command below. “Queued” means the gateway accepted the job. A reply verifies completion.
 
 For a Wi-Fi Live request, wait in the same call after the queue receipt. Miss Minute checks for that request’s reply and reads it aloud when ready. Speak again when the five bars return. If you end the call, change turns before delivery or the badge cannot confirm playback, the inbox can deliver the reply later. Inbox playback by itself does not open the microphone. The normal idle and call time limits still apply.
 
@@ -167,7 +167,12 @@ before setup. This deployment uses `minute`, `roy` and `default` respectively.
   It accepts the five Companion Huddle tools on the enrolled HTTPS host.
   Room membership does not authorize work. A saved post does not prove delivery.
 - On Wi-Fi Live, say “Tell Hawkeye, huddle about a short microphone check.”
-  Address one authorized peer. The signed, claimed gateway dispatch provides
+  For both peers, say “Ask Roy Mustang, start a Huddle with Hawkeye about the capital of Spain.”
+  The gateway addresses Roy and the signed message explicitly names Hawkeye.
+  The worker checks both voice routes and coordination permissions before opening
+  one room. Each peer receives just the shared topic. Both replies must be saved
+  before the worker returns an attributed summary within the 320-unit gateway limit.
+  The signed, claimed gateway dispatch provides
   the external source. The holder is identified by possession of the paired
   badge. The worker verifies the peer receipt and the room's returned outcome
   before handing the answer back to the normal Live and inbox path.

@@ -104,6 +104,50 @@ class HuddleTests(unittest.TestCase):
         self.assertIn('Posted', huddles.coordinate(dict(delegation='d'),'Huddle with Roy about demo',call,notify))
         notify.assert_called_once_with('room',writes[0],['roy'])
 
+    def test_badge_two_peers(self):
+        from unittest.mock import patch
+        job = dict(recipient='Roy', message='Mustang, start a huddle with Hawkeye about timing')
+        targets = {'Roy': ('r', '', 'r'), 'Hawkeye': ('h', '', 'h')}
+        with patch.object(huddle_delivery.wrath, 'managed_targets', return_value=targets), \
+             patch.object(huddle_delivery.wrath, 'task_allowed', side_effect=[True, False, True, True]), \
+             patch.object(huddle_delivery, 'connection') as connection, \
+             patch.object(huddle_delivery, 'badge_room') as room, \
+             patch.dict('os.environ', MINUTE_MANAGED_INSTANCE='/test'):
+            with self.assertRaises(PermissionError):
+                huddle_delivery.badge(job)
+            connection.assert_not_called()
+            huddle_delivery.badge(job)
+            self.assertEqual(room.call_args.args[1], ['roy', 'hawkeye'])
+            for alias in ['Okai', 'Roy', 'Hawkeye and Envy']:
+                with self.assertRaises(ValueError):
+                    huddle_delivery.badge(dict(job, message=f'Huddle with {alias} about timing'))
+            room.assert_called_once()
+
+    def test_badge_attributes_both_verified_replies(self):
+        import hashlib
+        from unittest.mock import patch
+        job = dict(id=str(uuid.uuid4()), message='Start a huddle with Hawkeye about timing', at=1770000000)
+        room = str(uuid.uuid4())
+        posts = []
+        def api(peer, path, body):
+            if path == 'huddles/ensure':
+                self.assertEqual(body['peer_installation_ids'], ['minute-coordination.roy', 'minute-coordination.hawkeye'])
+                self.assertEqual(body['purpose'], 'timing')
+                posts.append(body)
+                return dict(id=room, origin=body['origin'], membership='active')
+            posts.append(body)
+            return dict(status='saved', agent_id='minute', room_id=room, request_id=body['request_id'],
+                        message_id=body['request_id'], origin=posts[0]['origin'],
+                        text_sha256=hashlib.sha256(body['text'].encode()).hexdigest(),
+                        **{'return': dict(state='available', delivery='domain_owned')})
+        def answer(room, message, peer, *args):
+            return {'roy': 'Five.', 'hawkeye': 'Six.'}[peer]
+        with TemporaryDirectory() as tmp, patch.object(huddle_delivery, 'deliver', side_effect=answer):
+            result = huddle_delivery.badge_room(job, ['roy', 'hawkeye'], api, Path(tmp)/'jobs')
+        self.assertEqual(posts[1]['target_agent_ids'], ['roy', 'hawkeye'])
+        self.assertEqual(result, 'Roy said, “Five.” Hawkeye said, “Six.”')
+        self.assertEqual(posts[2]['text'], result)
+
     def test_badge_requires_verified_outcome(self):
         import hashlib
         from unittest.mock import patch
@@ -123,7 +167,7 @@ class HuddleTests(unittest.TestCase):
                             **{'return':dict(state=state,delivery='domain_owned')})
             with TemporaryDirectory() as tmp, patch.object(huddle_delivery,'deliver',return_value='Time is up'):
                 def run():
-                    return huddle_delivery.badge_room(job,'roy',api,Path(tmp)/'jobs')
+                    return huddle_delivery.badge_room(job,['roy'],api,Path(tmp)/'jobs')
                 if state == 'blocked':
                     with self.assertRaises(ValueError):
                         run()

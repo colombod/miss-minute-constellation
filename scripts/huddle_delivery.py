@@ -1,5 +1,6 @@
 """Deliver a verified, targeted Miss Minute post to existing coordination sessions."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import json
 import hashlib
 import re
@@ -42,7 +43,7 @@ def deliver(room, message, peer, api, ask, ledger):
             after = page['next_cursor']
         raise ValueError('Unknown source')
     text = source()
-    with sqlite3.connect(ledger, timeout=10) as db:
+    with closing(sqlite3.connect(ledger, timeout=10)) as db:
         db.execute('CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY, state TEXT NOT NULL)')
         with db:
             inserted = db.execute("INSERT OR IGNORE INTO deliveries VALUES(?, 'pending')", (result_id,))
@@ -98,42 +99,52 @@ def main(room, message):
         print(json.dumps(replies))
 
 
-BADGE = re.compile(r'^(?:mustang[,:. ]+)?(?:to )?(?:start a )?huddle (?:about|on) (.+)$', re.I | re.S)
+BADGE = re.compile(r'^(?:mustang[,:. ]+)?(?:to )?(?:start (?:a |the )?)?huddle (?:with (?P<other>.+?) )?(?:about|on) (?P<topic>.+)$', re.I | re.S)
 
 
 def badge(job):
     peer = job['recipient'].lower()
     if peer not in PEERS:
         raise ValueError('No enrolled Huddle connection')
-    home, _, pin = wrath.managed_targets()[job['recipient']]
-    if not wrath.task_allowed(home, pin):
-        raise PermissionError('Coordination unavailable')
+    other = BADGE.fullmatch(job['message'])['other']
+    peers = [peer]
+    if other:
+        aliases = {'roy': 'roy', 'roy mustang': 'roy', 'hawkeye': 'hawkeye', 'hawk eye': 'hawkeye'}
+        second = aliases.get(' '.join(other.lower().split()))
+        if not second or second == peer:
+            raise ValueError('Specify distinct enrolled Huddle peers')
+        peers.append(second)
+    targets = wrath.managed_targets()
+    for name in peers:
+        home, _, pin = targets[PEERS[name]]
+        if not wrath.task_allowed(home, pin):
+            raise PermissionError('Coordination unavailable')
     api = connection(Path(os.environ['MINUTE_MANAGED_INSTANCE']))
-    return badge_room(job, peer, api, wrath.ROOT/'huddle-receipts.sqlite3')
+    return badge_room(job, peers, api, wrath.ROOT/'huddle-receipts.sqlite3')
 
 
-def badge_room(job, peer, api, ledger):
+def badge_room(job, peers, api, ledger):
     # The mailbox verified job ID, body digest and recipient before this entry.
     # This source is the signed gateway dispatch, not a claimed voice identity.
     key = uuid.UUID(job['id'])
-    topic = BADGE.fullmatch(job['message']).group(1).strip()
+    topic = BADGE.fullmatch(job['message'])['topic'].strip()
     installation = NAMESPACE+'.minute'
     revision = hashlib.sha256(job['message'].encode()).hexdigest()
     origin = dict(kind='external', service='constellation', connection_id=installation,
                   conversation_id=installation, request_id=str(key), source_id=str(key),
                   source_revision=revision, occurred_at=int(job['at'])*1000,
                   actor=dict(kind='human', id='paired-badge-holder'))
-    with sqlite3.connect(ledger) as db:
+    with closing(sqlite3.connect(ledger)) as db:
         db.execute('CREATE TABLE IF NOT EXISTS badge_sources(id TEXT PRIMARY KEY, digest TEXT, recipient TEXT, at INTEGER)')
         with db:
-            db.execute('INSERT INTO badge_sources VALUES(?,?,?,?)', (str(key), revision, peer, job['at']))
+            db.execute('INSERT INTO badge_sources VALUES(?,?,?,?)', (str(key), revision, ','.join(peers), job['at']))
     def write(path, body):
         try:
             return api('minute', path, body)
         except Exception:
             return api('minute', path+'/'+body['request_id'])
     room = write('huddles/ensure', dict(request_id=str(key), title='Badge coordination', purpose=topic,
-                 origin=origin, peer_installation_ids=[NAMESPACE+'.'+peer]))
+                 origin=origin, peer_installation_ids=[NAMESPACE+'.'+peer for peer in peers]))
     if room.get('origin') != origin or room.get('membership') != 'active':
         raise ValueError('Unverified Huddle binding')
     path = 'huddles/'+str(uuid.UUID(room['id']))+'/posts'
@@ -145,10 +156,17 @@ def badge_room(job, peer, api, ledger):
                 receipt.get('status') != 'saved' or receipt.get('text_sha256') != hashlib.sha256(text.encode()).hexdigest()):
             raise ValueError('Unverified Huddle receipt')
         return receipt
-    saved = post('message', topic, target_agent_ids=[peer])
-    reply = deliver(room['id'], saved['message_id'], peer, api, ask, ledger)
-    if not reply:
+    saved = post('message', topic, target_agent_ids=peers)
+    with ThreadPoolExecutor(max_workers=len(peers)) as pool:
+        tasks = [pool.submit(deliver, room['id'], saved['message_id'], peer, api, ask, ledger)
+                 for peer in peers]
+        replies = [task.result() for task in tasks]
+    if not all(replies):
         raise ValueError('Missing peer result')
+    reply = replies[0] if len(peers) == 1 else ' '.join(
+        f'{PEERS[name]} said, “{text}”' for name, text in zip(peers, replies))
+    if len(reply.encode('utf-16-le')) > 640:
+        raise ValueError('Reply exceeds gateway limit')
     result = post('outcome', reply, target_agent_ids=[], outcome=dict(kind='result', evidence=[]))
     if result.get('return') != {'state':'available','delivery':'domain_owned'}:
         raise ValueError('Unexpected outcome destination')
