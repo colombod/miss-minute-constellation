@@ -61,7 +61,7 @@ enum class Action { None, Talk, Answer, Measure, Phone, Close, Test, Check, Quie
 std::atomic<Page> page{Page::Voice};
 std::atomic<Action> action{Action::None};
 std::atomic<bool> interrupt{false},inLive{false},endLive{false};
-std::atomic<unsigned> repeatAt{0},micTick{0},micSound{0};
+std::atomic<unsigned> repeatAt{0},micTick{0},micSound{0},micVoice{0};
 std::atomic<bool> micSlow{false};
 std::atomic<const char*> gatewayState{"Voice idle"};
 std::atomic<bool> liveArmed{false},wifiLive{true};
@@ -139,12 +139,6 @@ void redraw(lv_timer_t*timer){
     }
     displayed=0;
     for(auto *w:{qr,stepTitle,stepHelp})lv_obj_add_flag(w,LV_OBJ_FLAG_HIDDEN);
-    static bool micLabel=false;
-    const bool listening=mode==Page::Voice&&inLive&&useGateway()&&mood==Mood::Listen;
-    if(listening!=micLabel){
-        micLabel=listening;
-        lv_obj_set_style_text_color(rows[4],lv_color_hex(listening?0x32170e:0xfff0cc),0);
-    }
     auto set=[](lv_obj_t *w,const char *text){
         if(strcmp(text,lv_label_get_text(w)))lv_label_set_text(w,text);
     };
@@ -180,20 +174,15 @@ void redraw(lv_timer_t*timer){
     }
     for(auto *w:rows)lv_obj_add_flag(w,LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(panel,LV_OBJ_FLAG_HIDDEN);
-    // Use the processed uplink signal. Sound detection cannot establish
-    // that the server recognized the words or delivered a request.
-    if(listening){
-        const unsigned at=now(),tick=micTick.load(),sound=micSound.load();
-        const bool slow=micSlow||uint32_t(at-tick)>500;
-        set(rows[4],slow?"Mic stalled":sound&&uint32_t(at-sound)<400?"Sound detected":"Mic quiet");
-        lv_obj_remove_flag(rows[4],LV_OBJ_FLAG_HIDDEN);
-    }
     const unsigned repeat=repeatAt.load();
     if(inLive&&repeat&&now()-repeat<2500&&mood.load()==Mood::Listen){
         set(rows[4],"Please repeat");
         lv_obj_remove_flag(rows[4],LV_OBJ_FLAG_HIDDEN);
     }
-    minute::draw(pixels,{mood.load(),now(),level.load(),progress.load(),net::joined()});
+    const unsigned at=now();
+    auto recent=[at](unsigned t,unsigned ms){return t&&int32_t(at-t)<int32_t(ms);};
+    minute::draw(pixels,{mood.load(),at,level.load(),progress.load(),net::joined(),
+        inLive&&useGateway()&&(micSlow||!recent(micTick,500)),recent(micSound,300),recent(micVoice,180)});
     lv_obj_invalidate(canvas);
 }
 void touch(lv_event_t *e){

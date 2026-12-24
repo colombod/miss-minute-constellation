@@ -239,3 +239,35 @@ test('a full-name state inquiry queues Roy once and preserves the body for the p
   assert.equal((await workerAction(claim,s.box)).recipient,'Roy')
   assert.equal(await workerAction(claim,s.box),null)
 })
+
+for(const missing of [true,false])test('Roy reply stays live, only settle on complete writes, missing='+missing,async t=>{
+  t.mock.timers.enable({apis:['Date'],now:100000})
+  const s=setup(),spoken=[],closed=[]
+  const socket=Object.assign(new EventEmitter(),{socket:new EventEmitter(),send(){},close(){}})
+  const live=liveConversation({scoped:true,adaptive:true,duplex:true,create:()=>socket,box:s.box,route,
+    readReply:async key=>{assert.equal(key,s.job.id);return 'Roy replied. Ready.'},
+    settle:key=>closed.push(key),log:()=>{},send:async()=>({}),gate:{reset(){},push:pcm=>({pcm})},
+    narrate:async line=>{spoken.push(line);return {pcm:Buffer.alloc(960*12,8),turn:{assistant:line}}}})
+  t.after(()=>live.close())
+  const emit=(type,delta)=>socket.emit('event',{type:'session.'+type,delta})
+  emit('started')
+  emit('input_transcript.delta','Ask Roy Mustang what is the current state?')
+  let previous=false
+  for(let i=0;i<450;i++){
+    t.mock.timers.tick(20)
+    const frame=Buffer.alloc(961)
+    if(previous&&!(missing&&spoken.length===2))frame[0]=2
+    const flags=live.step(frame)[0]
+    assert.equal(flags&4,0)
+    previous=!!(flags&1)
+    if(i%10===0)await flush()
+  }
+  assert.deepEqual(spoken,['Queued for Roy.','Roy replied. Ready.'])
+  assert.deepEqual(closed,missing?[]:[s.job.id])
+  emit('input_transcript.delta','Can you message Roy?')
+  t.mock.timers.tick(3500)
+  live.step(Buffer.alloc(961))
+  await flush()
+  assert.equal(spoken.at(-1),'Yes, I can send a message to Roy.')
+  assert.equal(s.writes,1)
+})

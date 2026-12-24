@@ -88,7 +88,7 @@ export class LiveTurns {
     const choice=this.draft?.heard?this.draft.choice:undefined
     if(this.draft?.choice)this.draft=undefined
     const mic={source:'mic',current,questionKey:t.questionKey,choice,
-      previous:this.previous,queued:job=>{this.previous=job},
+      previous:this.previous,queued:job=>{this.previous=job;t.outgoing=job.id},
       sending:()=>{if(current())t.sending=true},
       clarify:(choice,prompt)=>{
         if(!current())return

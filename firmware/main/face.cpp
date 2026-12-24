@@ -124,9 +124,19 @@ struct Dial {
             smile(180,y+49,42-rounded,12-rounded/2,2,volume*43/100);
         }else smile(184,y+52,43,14,6,0);
         if(hear||talk){
-            for(int i=-2;i<=2;++i){
-                int amp=2+std::clamp(f.level,0,100)*(4-std::abs(i))/(hear?23:45);
-                oval(180+10*i,291,3,amp,hear?ivory:ink);
+            // Time history of five real measurements. No idle animation.
+            static int bars[5]{};
+            if(!hear||f.stalled||!f.sound)std::fill_n(bars,5,0);
+            else{
+                std::move(bars+1,bars+5,bars);
+                bars[4]=std::clamp(f.level,0,100);
+            }
+            for(int i=0;i<5;i++){
+                int x=180+14*(i-2);
+                int h=talk?f.level*(4-std::abs(i-2))/45:
+                    f.stalled?0:f.speech?4+bars[i]*14/100:f.sound?2+bars[i]*5/100:0;
+                auto color=talk?ink:f.stalled?rgb(0xa51022):f.speech?ivory:f.sound?ink:brass;
+                for(int j=-h;j<=h;j+=2)dot(x,286+j,4,color);
             }
         }
     }

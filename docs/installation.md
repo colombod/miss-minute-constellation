@@ -4,7 +4,7 @@ Target board · [Waveshare ESP32-S3-Touch-LCD-1.85B, SKU 34554](https://www.wave
 
 ## Start and use
 
-With 0.8.0-rc5, tap the sleeping screen once and wait for the face before holding to talk. Leave **Wi-Fi Live** selected for [periodic inbox delivery](power.md).
+With 0.8.0-rc6, tap the sleeping screen once and wait for the face before holding to talk. Leave **Wi-Fi Live** selected for [periodic inbox delivery](power.md).
 
 On a paired badge, swipe to **Phone setup** if Wi-Fi needs configuring. Scan the Wi-Fi QR, tap once, scan the setup QR and select a 2.4 GHz network. Keep the existing assistant pairing. The badge remembers up to six networks. Use **Debug → Test Vercel** for a silent connectivity check.
 

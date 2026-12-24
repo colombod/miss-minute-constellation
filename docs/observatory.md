@@ -66,6 +66,8 @@ The timer submits a fresh snapshot about every minute. A missing or 150-second-o
 
 On the badge say “Tell Roy to reply with ready.” You can also use “Tell Roy Mustang to reply with ready.” The gateway queues the request for Roy. The worker recognizes the rest of the registered name at the beginning of the message. Use one recipient per request. “Queued” means the gateway accepted the job. A reply verifies completion.
 
+For a Wi-Fi Live request, wait in the same call after the queue receipt. Miss Minute checks for that request’s reply and reads it aloud when ready. Speak again when the five bars return. If you end the call, change turns before delivery or the badge cannot confirm playback, the inbox can deliver the reply later. Inbox playback by itself does not open the microphone. The normal idle and call time limits still apply.
+
 Pair the remote Instance with Observatory through Constellation Computer. Check the inspected identity, enabled status and remote workspace. In Miss Minute's **Roles & relationships**, create an active send-only relationship for that instance ID under **Wearable assistant**. Keep receive and detail sharing off unless separately required. The worker uses the pairing's private certificate and credential, verifies the live identity, then opens ACP over secure WebSocket. It ignores executable names from the roster. A handshake timeout gets one retry before starting a session. A submitted prompt is never retried.
 
 From the source checkout on the private worker host, install the optional transport alongside the existing managed service. Keep the existing environment override for the managed Instance.

@@ -6,7 +6,7 @@ import {waitUntil} from '@vercel/functions'
 import {unpack,BatchOrder,downlink,voiceFailure} from '../lib/wire.mjs'
 import {convert,speakerBlock} from '../lib/ima.mjs'
 import {Playout} from '../lib/playout.mjs'
-import {update} from '../lib/outbox.ts'
+import {update,outbox} from '../lib/outbox.ts'
 import {route} from '../lib/wrath.ts'
 import {createServer} from 'node:http'
 import {WebSocketServer} from 'ws'
@@ -136,7 +136,9 @@ server.on('upgrade',(req,socket,head)=>{
           if(ws.readyState!==1){await settle([{model:'gpt-live-1.1',usd:0}]);return}
           if(!duplex)echo=new Echo(adaptive,adaptive)
           const log=(event:string)=>console.info(event)
-          agent=useLive?liveConversation({questionKey,narrate:scoped&&!lab?narrate:undefined,recover,numerals:new Numerals(),onUsage:row=>charges.push(row),adaptive,duplex,scoped,lab,route:lab?async()=>undefined:route,id,authorization:lab?'':authorization,settle:(key:string)=>{update(id,key,'supersede').catch(()=>log('receipt unavailable'))},box:mailbox(id),send:lab?async()=>({}):send,log}):conversation(sdk,send,log,false,lead)
+          agent=useLive?liveConversation({questionKey,
+            readReply:scoped&&!lab?async (key:string)=>(await outbox(id).load()).items.find(item=>item.key===key)?.text:undefined,
+            narrate:scoped&&!lab?narrate:undefined,recover,numerals:new Numerals(),onUsage:row=>charges.push(row),adaptive,duplex,scoped,lab,route:lab?async()=>undefined:route,id,authorization:lab?'':authorization,settle:(key:string)=>{update(id,key,'supersede').catch(()=>log('receipt unavailable'))},box:mailbox(id),send:lab?async()=>({}):send,log}):conversation(sdk,send,log,false,lead)
         }
         const responses:Buffer[]=[]
         let terminal=false

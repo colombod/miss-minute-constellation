@@ -527,7 +527,7 @@ bool duplexCall(Gateway *g,unsigned fixture=0,int profile=-1,unsigned deadline=C
     bool good=d.start(fixture);
     repeatAt=0;
     micTick=now();
-    micSound=0;
+    micSound=micVoice=0;
     micSlow=false;
     unsigned windowStart=micTick.load(),windowFrames=0;
     inLive=good&&!fixture;
@@ -662,7 +662,7 @@ bool duplexCall(Gateway *g,unsigned fixture=0,int profile=-1,unsigned deadline=C
         else{
             const int energy=envelope(mono,block,2);
             level=energy;
-            if(energy>=12)micSound=now();
+            if(energy>=12){micSound=now();if(d.speech&&!d.echo)micVoice=now();}
         }
         const unsigned tick=now();
         micTick=tick;
