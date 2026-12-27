@@ -14,11 +14,11 @@
 
 ## Wearing the badge
 
-Swipe to Settings and select **Wi-Fi Live**. Leave the badge on its clock face. You can use any saved 2.4 GHz network with Internet access. The phone and badge need no tailnet credential. A notice plays when the badge next polls while idle, usually within 45 seconds plus synthesis. It never opens the mic. A busy call, Settings, loss of Wi-Fi or configured quiet hours can delay playback.
+Swipe to Settings and select **Wi-Fi Live**. Leave the badge on its clock face. You can use any saved 2.4 GHz network with Internet access. The phone and badge need no tailnet credential. A notice plays when the badge next polls while idle, usually within 45 seconds plus synthesis. With **Auto Live** enabled, a notice, question or delayed task result opens the regular Live call before the first word. A busy call, Settings, loss of Wi-Fi or configured quiet hours can delay playback.
 
 For “Envy asks, which color?”, say **Orange** when the listening bars appear. Miss Minute saves the first answer for Envy and says “Reply ready for Envy.” No confirmation is needed. The sender retrieves it using the original event key. This message does not grant tool permissions.
 
-**Auto mic is off by default.** Tap **Auto mic OFF** on the right half of the speaker row to enable it until reboot. The left side tests the speaker. Only a fully played question with prompt acknowledgment can open the automatic 30-second call. Nearby speech could become your answer. Leave Auto mic off in public or noisy places. Tap to stop listening or say “Cancel” instead of answering. Interrupting playback leaves the item pending.
+**Auto Live** defaults to off in standard builds. Toggle the right half of the speaker row. The choice survives sleep and restart. During an automatic call the five white marks around 12 o’clock stay visible on rc8 while Miss Minute speaks. Talk over the update to interrupt, or keep talking after it finishes. Only a fully played and acknowledged question can bind your first answer to its sender. Nearby speech can be captured, so turn Auto Live off for speaker-only delivery in public. If a connection fails, the update can play again. Interrupting a Live readback intentionally stops its automatic delivery.
 
 **Manual reply.** Hold and release the face and say **Reply to Envy, orange** within two minutes of acknowledged playback. The name must match the sender. Wait for the complete readback, then say **Confirm reply** or **Cancel reply**. The [gateway](../docs/architecture.md) meters speech and checks playback. If a delivery receipt is missing, check the original event before retrying.
 

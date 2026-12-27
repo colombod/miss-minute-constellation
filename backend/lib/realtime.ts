@@ -40,7 +40,10 @@ export function reply(input: Buffer|string|{question:string}, history: Turn[], k
     ws.on('error',()=>fail('transport'))
     ws.on('close',()=>fail('disconnected'))
     ws.on('open',()=>send({type:'session.update', session:{
-      type:'realtime', instructions:narration?'Read only the supplied notification aloud.':instructions, output_modalities:['audio'],max_output_tokens:recovery?160:512,
+      type:'realtime', instructions:narration?'Read only the supplied notification aloud.':instructions, output_modalities:['audio'],
+      // Narration includes both transcript and audio tokens. The audio
+      // byte limit still applies independently of this provider ceiling.
+      max_output_tokens:recovery?160:narration?1024:512,
       audio:{input:{format:{type:'audio/pcm',rate:24000},turn_detection:null,
                     transcription:narration||recovery?undefined:{model:'gpt-realtime-whisper'}},
              output:{format:{type:'audio/pcm',rate:24000},voice:'marin'}}

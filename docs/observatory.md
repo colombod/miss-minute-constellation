@@ -26,11 +26,11 @@ The first three queries use the local [directory](../constellation/directory.py)
 | Memory | Inspect native owner records, their source and candidate history. [Connect the badge to these records](responsibilities.md#bind-one-badge-to-one-instance). |
 | Configuration | Change the display and quiet hours under **backend → env**, validate, apply and reload. |
 
-The assignment ID is `minute-voice`. It must be active with owner audience. **Allow preparing delegations** permits outgoing requests. **Allow receiving delegations** permits incoming offers. Each relationship must include that assignment. Disable the relationship to stop both. In managed mode neither `MINUTE_RECIPIENTS` nor `MINUTE_AGENTS` sets policy. An inactive entry appears in the roster. A newly registered agent appears immediately in Talk and needs its own pinned relationship for messaging.
+Use an active owner assignment selected in the Instance’s `MINUTE_ROUTING_ASSIGNMENTS` mapping. **Allow preparing delegations** permits outgoing requests. **Allow receiving delegations** permits incoming offers for the voice assignment. A receive grant for coordination alone cannot switch on inbound badge speech. In managed mode neither `MINUTE_RECIPIENTS` nor `MINUTE_AGENTS` sets policy. An inactive entry appears in the roster. A newly registered agent appears immediately in Talk and needs its own pinned relationship for messaging.
 
 Check `/permissions` in a new Talk session. Check **Debug** on the badge after the next synchronization and idle poll. A change to `MINUTE_ROSTER_VIEW` from `status` to `names` changes the badge from a reachable count to a total only. It also hides reachability in Talk. `MINUTE_QUIET` accepts a daily period such as `20-08 Europe/Rome`. An invalid nonempty value silences unsolicited offers.
 
-**Visibility and permission are separate.** A new agent appears without a code change. Only a peer with an active outgoing relationship under the Wearable assistant assignment can receive a voice request. An operational relationship alone does not grant that access. A paired remote agent with a multi-word name uses its unique first name for voice. The gateway accepts a name of up to 48 ASCII letters, digits or underscores starting with a letter. If two peers share a first name, the worker withholds the conflicting destination. Observatory keeps full labels. Use a distinct label and retire the previous sender grant before reusing a name. Removing a destination cannot undo work already claimed.
+**Visibility and permission are separate.** A new agent appears without a code change. Only a peer with an active outgoing relationship under a configured voice assignment can receive a voice request. An operational relationship alone does not grant that access. A paired remote agent with a multi-word name uses its unique first name for voice. The gateway accepts a name of up to 48 ASCII letters, digits or underscores starting with a letter. If two peers share a first name, the worker withholds the conflicting destination. Observatory keeps full labels. Use a distinct label and retire the previous sender grant before reusing a name. Removing a destination cannot undo work already claimed.
 
 **Deployment boundary.** Roster queries and configuration work on the registered Instance itself. The messaging fields describe the desired policy. They affect the wearable only after the [managed gateway connection](#connect-a-managed-gateway) is installed. A standalone 0.7.13 badge and gateway retain their existing behavior. A saved setting is not a delivery receipt.
 
@@ -54,7 +54,7 @@ To revert the management upgrade use `--rollback`. First restore any later owner
 
 ## Connect a managed gateway
 
-This is a separate operator action. It publishes the peer labels, selected names, quiet period, optional aggregate reachability and timestamp to the paired gateway. It does not publish registration addresses, per-agent health reports, credentials or conversations.
+This publishes peer labels, scoped role summaries, authorized directions, quiet period, optional aggregate reachability and a timestamp to the paired gateway. With the owner’s opt-in it also publishes operator guidance. It does not publish registration addresses, per-agent health reports, credentials or conversations.
 
 1. Use a matched gateway and worker build. Check the [service bindings](installation.md#deploy-an-independent-installation), including the gateway host in [sync.py](../constellation/sync.py). Set `MINUTE_DIRECTORY=observatory` on the intended gateway deployment. This opts **all workspaces on that deployment** into managed policy. Use an isolated deployment first. Each workspace needs its own sync.
 2. On the pairing machine, issue a separate grant with `.private/tools/bin/python constellation/issue.py directory .private/badge.token .private/directory.token --days 7`. Transfer only that grant securely to the Instance owner as `$MM/secrets/directory.token` with mode 0600. Set `MM="$HOME/.local/share/agent-instance/miss-minute-test"`. Never reuse the admin, wearable or profile credential for sync.
@@ -64,13 +64,38 @@ This is a separate operator action. It publishes the peer labels, selected names
 
 The inventory reader uses the local CLI on loopback. When Observatory binds a private address and has a public HTTPS URL, the reader checks the system trust chain, hostname, configured listener IP and the installed leaf certificate before using the local control credential for a single GET of the endpoint list. The credential stays on the host. Keep the configured certificate file current after renewal. A redirect or identity mismatch stops publication. This path covers inventory reads. Administrative commands still use the Observatory CLI.
 
+### Route work by configured responsibility
+
+In the Miss Minute Instance, set `config.backend.env.MINUTE_ROUTING_ASSIGNMENTS` to a JSON string containing two disjoint arrays of real active owner assignment IDs. For example, if the site's assignments are called `wearable` and `coordination`, use:
+
+```json
+{"voice":["wearable"],"tasks":["coordination"]}
+```
+
+Read the latest config and organization revisions first. Use the Instance’s validation and revision-checked update controls. Preserve all other settings. Map each new assignment ID once. Edit the assignment’s purpose, domain, template or relationships in Constellation for subsequent changes. Remove an assignment from the mapping to stop using it on the badge. Voice and task scopes remain distinct. A missing mapping authorizes no sends.
+
+The directory service needs `directory.py`, `sync.py` and a copy of `scripts/paired_acp.py` alongside its existing peer helpers. The private worker needs the same directory and ACP code. The publisher joins pinned relationships with current receiving assignments. It shares their names, domains and purposes with the decision service. Peer credentials and peer private instructions remain on the private side. `list_agents` exposes task availability and role names. The full owner configuration is never an MCP response.
+
+Use Miss Minute’s persistent instructions for preferences that are more specific than the receiving role, such as who owns a particular data source. The role tool exposes only currently eligible task destinations. A read-only check does not authorize a post. A peer that cannot verify its receiving assignment stays unavailable for work even when ordinary messages are possible.
+
+With the owner’s consent, run `systemctl --user edit miss-minute-directory.service` and add the following override.
+
+```ini
+[Service]
+Environment=MINUTE_ROUTING_INSTRUCTIONS=1
+```
+
+Run `systemctl --user start miss-minute-directory.service`. This sends the **full operator instructions** and revision to the paired gateway for OpenAI turn selection. Keep credentials out of instructions. Backend environment values, tool secrets and the rest of the instance config stay private. Remove the override and start the service again to withdraw guidance from new decisions.
+
+Use a fresh Talk session with a synthetic request to verify the assigned delegate. Talk must name the correct specialist and say nothing was sent. For a physical badge test use an approved, harmless task. Verify a single private claim, result, speaker receipt and a spoken follow-up. Real workstream checks can read private data. A check never authorizes posting.
+
 The timer submits a fresh snapshot about every minute. A missing or 150-second-old snapshot disables incoming offers and new handoffs, including Wrath. It never silently reverts to the standalone list. Ordinary voice and the local Observatory roster are independent. If the private host is down, allow the lease to expire. Recheck the existing job before sending anything again.
 
 ## Paired remote agents
 
 On the badge say “Tell Roy to reply with ready.” You can also use “Tell Roy Mustang to reply with ready.” The gateway queues the request for Roy. The model receives current full labels and route names. The worker validates each pinned recipient. Use one recipient per direct message. For two peers, use the explicit Huddle command below. “Queued” means the gateway accepted the job. A reply verifies completion.
 
-For a Wi-Fi Live request, wait in the same call after the queue receipt. Miss Minute checks for that request’s reply and reads it aloud when ready. Speak again when the five bars return. If you end the call or the badge cannot confirm playback, the inbox can deliver the reply later. Inbox playback by itself does not open the microphone. The normal idle and call time limits still apply.
+For a Wi-Fi Live request, wait in the same call after the queue receipt. Miss Minute checks for that request’s reply and reads it aloud when ready. Speak again when the five bars return. If you end the call or the badge cannot confirm playback, the inbox can deliver the reply later. With **Auto Live** on, a later result starts a fresh Live call before the first word. Interrupt by speaking or follow up hands-free. With Auto Live off the inbox is speaker-only. The normal idle and call time limits still apply.
 
 Pair the remote Instance with Observatory through Constellation Computer. Check the inspected identity, enabled status and remote workspace. In Miss Minute's **Roles & relationships**, create an active send-only relationship for that instance ID under **Wearable assistant**. Keep receive and detail sharing off unless separately required. The worker uses the pairing's private certificate and credential, verifies the live identity, then opens ACP over secure WebSocket. It ignores executable names from the roster. A handshake timeout gets one retry before starting a session. A submitted prompt is never retried.
 
@@ -140,10 +165,9 @@ Reconnect the ACP client. No voice gateway redeploy is needed.
 ## Request foreground work by voice
 
 For example, ask “Can Hawkeye plan a morning agenda and report the finish time?” No command prefix is required.
-The worker checks the existing minute-voice send grant, the Miss Minute owner's
-operational-coordination send assignment and an active owner assignment permitting
-receipt from Miss Minute on the pinned target. Disable the coordination relationship
-to leave ordinary messages available. Remote pairing needs organization read access.
+The worker verifies the active voice and task send relationships and the peer’s active owner receive relationship. A task is bound to the sender’s configuration revision and both organization revisions. A change before delivery blocks the old request. Huddles also require enrollment. Remote pairing requires organization read access.
+
+A separately approved ACP credential is optional. If used, keep `.private/private-task-bindings.json` on the worker, mode 0600, as a JSON array of objects containing the verified `pin`, exact `url` and `credential` basename ending in `.acp`. Preserve the existing credential file and its private permissions. Only a private foreground task can select that credential. Messages and shared rooms keep their original pairing.
 
 A task gets a fresh ACP session. The request asks for a finished analysis or draft.
 The receiving agent's own tools, credentials and approvals apply. The worker grants
@@ -151,6 +175,8 @@ no permissions. If an interactive request reaches it, it cancels that request an
 reports the blocker. An instruction to avoid external changes is not a sandbox.
 Review standing automatic approvals before authorizing a recipient. Physical
 access to an unlocked paired badge permits requests.
+
+For a single peer, the worker requests a concise plain-text answer. Live verifies and plays it in sections. The gateway accepts 1,200 UTF-16 units per result. The worker reserves space for a spoken notice if an answer exceeds that limit. The inbox can open a new Live call for a result that arrives after disconnect. A playback interruption stops narration and leaves the result available through agent status.
 
 This is foreground ACP work. It does not queue scheduler jobs, create native work
 records, or enable direct Work Relay access. The response is the peer's report,

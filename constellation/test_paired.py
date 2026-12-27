@@ -22,7 +22,7 @@ class PairedPolicy(unittest.TestCase):
         (home / 'observatory.json').write_text(json.dumps(dict(home=str(root))))
         (home / 'registered.json').write_text('{"id":"own"}')
         (home / 'config.json').write_text(json.dumps(dict(config=dict(
-            instance_id='self', backend=dict(env={})))))
+            instance_id='self', backend=dict(env={'MINUTE_ROUTING_ASSIGNMENTS':'{"voice":["minute-voice"]}'})))))
         endpoint = '11111111-1111-4111-8111-111111111111'
         pin = '22222222-2222-4222-8222-222222222222'
         folder = root/'paired-agents'/endpoint

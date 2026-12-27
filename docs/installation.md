@@ -6,7 +6,7 @@ Target board · [Waveshare ESP32-S3-Touch-LCD-1.85B, SKU 34554](https://www.wave
 
 ## Start and use
 
-With 0.8.0-rc6, tap the sleeping screen once and wait for the face before holding to talk. Leave **Wi-Fi Live** selected for [periodic inbox delivery](power.md).
+With 0.8.0-rc8, tap the sleeping screen once and wait for the face before holding to talk. Leave **Wi-Fi Live** selected for [periodic inbox delivery](power.md).
 
 On a paired badge, swipe to **Phone setup** if Wi-Fi needs configuring. Scan the Wi-Fi QR, tap once, scan the setup QR and select a 2.4 GHz network. Keep the existing assistant pairing. The badge remembers up to six networks. Use **Debug → Test Vercel** for a silent connectivity check.
 
@@ -14,7 +14,7 @@ Choose **Wi-Fi Live** in Settings. Hold the clock face until the cream bars appe
 
 The paired badge works away from home with internet access. Ordinary voice requires the gateway and its configured services. Saved facts and named handoffs also need the private worker. A trusted host must stay online if you select SSH forwarding.
 
-To restart, finish the call, wait for writes to finish, then switch the badge off and on with PWR. See the [board controls and power notes](power.md). Auto mic resets on restart. Check **Agent status** before repeating a pending task.
+To restart, finish the call, wait for writes to finish, then switch the badge off and on with PWR. See the [board controls and power notes](power.md). The **Auto Live** setting survives a restart. Toggle the right side of the speaker row in Settings. Standard builds default to off. Only for a wearer who has opted in, build with `MINUTE_AUTO_LIVE=1 sh scripts/build.sh`. An explicit saved choice overrides the build default. Check **Agent status** before repeating a pending task.
 
 ## Choose the correct pairing
 
@@ -58,7 +58,7 @@ python3 -m venv .private/tools
 sh qualification/verify-local.sh
 sh scripts/build.sh
 shasum -a 256 firmware/build/miss-minute-agent.bin
-PYTHONPATH=scripts:qualification/replay .private/tools/bin/python -B -m unittest \
+PYTHONPATH=scripts:qualification/replay:constellation .private/tools/bin/python -B -m unittest \
   test_install test_prototype test_live test_wifi test_wrath test_stop_evidence \
   test_gate_c test_gate_c_loop test_score test_pilot
 ```

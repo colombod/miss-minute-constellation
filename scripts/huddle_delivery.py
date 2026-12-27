@@ -99,7 +99,7 @@ def badge(job):
         if routes.get(peer)!=p['name']:
             raise ValueError('Enrollment changed')
         home,_,pin=targets[p['name']]
-        if pin!=p['pin'] or not wrath.task_allowed(home,pin):
+        if pin!=p['pin'] or not wrath.task_allowed(home,pin,p.get('scope')):
             raise PermissionError('Coordination unavailable')
         peers.append(peer)
     return badge_room(job, peers, api, wrath.ROOT/'huddle-receipts.sqlite3', routes, caller(targets,routes))

@@ -22,6 +22,16 @@ def exchange(title='Wrath', stop='end_turn'):
     return SimpleNamespace(stdin=io.StringIO(),stdout=map(json.dumps,lines))
 
 class Tests(unittest.TestCase):
+    def test_complete_readback_and_gateway_limit(self):
+        answer='The lighthouse is ready. '*28+'Final check passed.'
+        self.assertEqual(wrath.spoken_result(answer),answer)
+        for line in ('report '*250, '灯'*2000, '🟢'*610):
+            clipped=wrath.spoken_result(line)
+            self.assertTrue(clipped.endswith('The reply was shortened.'))
+            self.assertLessEqual(len(clipped.encode('utf-16-le')),2400)
+            payload=dict(op='finish',id='0'*36,reply=clipped)
+            self.assertLess(len(json.dumps(payload,ensure_ascii=False).encode()),4096)
+
     def test_resume_and_reject_tool(self):
         with TemporaryDirectory() as root:
             binding=Path(root)/'session'
@@ -128,15 +138,31 @@ class TaskTests(unittest.TestCase):
             with wrath.journal() as db:
                 self.assertEqual(list(db.execute('SELECT * FROM jobs')),[])
 
+    def test_private_task_credential_matches_both_pin_and_endpoint(self):
+        with TemporaryDirectory() as d, patch.object(wrath,'ROOT',Path(d)):
+            p=SimpleNamespace(pin='test-pin',url='wss://unit.invalid')
+            path=Path(d)/'private-task-bindings.json'
+            path.write_text(json.dumps([dict(pin=p.pin,url=p.url,credential='fixture.acp')]))
+            path.chmod(0o600)
+            self.assertEqual(wrath.private_credential(p),Path(d)/'fixture.acp')
+            with self.assertRaises(PermissionError):
+                wrath.private_credential(SimpleNamespace(pin='substituted',url=p.url))
+            with self.assertRaises(PermissionError):
+                wrath.private_credential(SimpleNamespace(pin=p.pin,url='wss://other.invalid'))
+            path.chmod(0o644)
+            with self.assertRaises(PermissionError):
+                wrath.private_credential(p)
+
     def test_task_requires_direction_and_assignment(self):
+        from directory import related
         org = dict(assignments=[dict(active=True, audience=dict(kind='owner'), id='operational-coordination')],
                    relationships=[dict(active=True,send=True,receive=False,peer_agent_id='p',
                                        assignment_ids=['operational-coordination'])])
-        self.assertTrue(wrath.coordinated(org,'p','send'))
-        self.assertFalse(wrath.coordinated(org,'p','receive'))
-        self.assertFalse(wrath.coordinated(org,'other','send'))
+        self.assertTrue(related(org,'p','send'))
+        self.assertFalse(related(org,'p','receive'))
+        self.assertFalse(related(org,'other','send'))
         org['assignments'][0]['active']=False
-        self.assertFalse(wrath.coordinated(org,'p','send'))
+        self.assertFalse(related(org,'p','send'))
 
     def test_fresh_task_with_permission(self):
         with TemporaryDirectory() as root:

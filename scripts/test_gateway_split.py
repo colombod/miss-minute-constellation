@@ -19,7 +19,8 @@ class GatewaySplit(unittest.TestCase):
 
     def test_listener_only_installs_the_constellation_handler(self):
         with patch.object(wrath.subprocess,'check_output',return_value='100.64.1.1'), \
-             patch.object(wrath.socketserver,'TCPServer') as server:
+             patch.object(wrath,'reconcile'), \
+             patch.object(wrath.socketserver,'ThreadingTCPServer') as server:
             wrath.serve()
             server.assert_called_once_with(('100.64.1.1',18443),wrath.Bridge)
         worker=(ROOT/'scripts/wrath.py').read_text()

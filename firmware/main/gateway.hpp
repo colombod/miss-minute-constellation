@@ -23,7 +23,7 @@ public:
     static constexpr int lead=16;
     bool adaptive=false,duplex=false,probe=false;
     const char *reason=nullptr;
-    const char *questionKey=nullptr;
+    const char *questionKey=nullptr,*inboxKey=nullptr;
     static constexpr unsigned capacity=240,batch=3;
     static_assert(capacity<255 && capacity%batch==0);
     struct Slot {unsigned at,delay;uint8_t audio[961],evidence;};
@@ -141,6 +141,12 @@ public:
 #endif
         // Only the automatic call inherits this event. A reconnect cannot
         // silently turn the next utterance into a second reply.
+        if(inboxKey&&duplex&&adaptive&&!lab&&!probe&&!check&&strlen(inboxKey)==36&&
+           strspn(inboxKey,"0123456789abcdef-")==36){
+            snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),
+                     "X-Minute-Inbox: %s\r\n",inboxKey);
+            inboxKey=nullptr;
+        }
         if(questionKey&&duplex&&adaptive&&!lab&&!probe&&strlen(questionKey)==36&&
            strspn(questionKey,"0123456789abcdef-")==36){
             snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),

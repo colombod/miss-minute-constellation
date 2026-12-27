@@ -19,7 +19,7 @@ PROFILES = {
 }
 
 
-def seed(root, outgoing):
+def seed(root, outgoing, voice_id):
     row = endpoint(root)
     state = operation(root, row, 'organization')
     if any(state['organization'].values()):
@@ -32,7 +32,7 @@ def seed(root, outgoing):
             raise RuntimeError('Existing profile. Review before installing.')
     org = dict(templates=[dict(id='minute-guide', name='TVA assistant', version='1',
                 instructions='Handle brief voice exchanges. Verify the destination and delivery state. Share only the approved summary.')],
-               assignments=[dict(id='minute-voice', name='Wearable assistant', domain='Personal assistance',
+               assignments=[dict(id=voice_id, name='Wearable assistant', domain='Personal assistance',
                 purpose=PURPOSE, template_id='minute-guide', audience={'kind':'owner'}, active=True)],
                relationships=[])
     for peer in api(root,'GET','endpoints')['endpoints']:
@@ -42,7 +42,7 @@ def seed(root, outgoing):
         if pin != (peer.get('observation') or {}).get('instance_id'):
             continue
         org['relationships'].append(dict(id='peer-'+pin, label=peer['label'], peer_agent_id=pin,
-             assignment_ids=['minute-voice'], send=pin==outgoing, receive=False, allow_details=False, active=pin==outgoing))
+             assignment_ids=[voice_id], send=pin==outgoing, receive=False, allow_details=False, active=pin==outgoing))
     if outgoing and sum(x['send'] for x in org['relationships'])!=1:
         raise RuntimeError('No unique inspected outgoing peer')
     with (HOME/'before-persona.json').open('x') as out:
@@ -59,6 +59,7 @@ def seed(root, outgoing):
         if json.loads(instance('api','GET','profiles/'+key))['text'].strip()!=text:
             raise RuntimeError('Profile readback mismatch')
     c=config['config']
+    c['backend']['env']['MINUTE_ROUTING_ASSIGNMENTS']=json.dumps({'voice':[voice_id],'tasks':[]})
     c.update(purpose=PURPOSE,instructions=INSTRUCTIONS)
     for name in ('MINUTE_AGENTS','MINUTE_RECIPIENTS'):
         c['backend']['env'].pop(name,None)
@@ -71,5 +72,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--observatory',required=True,type=Path)
     parser.add_argument('--outgoing-peer-id')
+    parser.add_argument('--voice-assignment',required=True)
     args=parser.parse_args()
-    seed(args.observatory.resolve(),args.outgoing_peer_id)
+    seed(args.observatory.resolve(),args.outgoing_peer_id,args.voice_assignment)

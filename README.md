@@ -42,7 +42,7 @@ This project was derived from [colombod/miss-minute](https://github.com/colombod
 
 </details>
 
-In the 0.8.0-rc6 source build, the badge sleeps after five idle minutes. Tap to wake it. Wi-Fi Live keeps [checking the inbox while idle](docs/power.md).
+In the 0.8.0-rc8 source build, the badge sleeps after five idle minutes. Tap to wake it. Wi-Fi Live keeps [checking the inbox while idle](docs/power.md).
 
 <p align="center">
   <img src="preview/screen.png" width="300" alt="Miss Minute listening, with a Wi-Fi indicator and cream audio bars">
@@ -66,7 +66,7 @@ Say “Tell Roy to reply with ready.” Miss Minute sends a clear request direct
 > **You** — Orange.<br>
 > **Miss Minute** — Reply ready for Envy.
 
-With **Auto mic** enabled, the first answer goes to the agent that asked. Say “Cancel” to leave the question unanswered. With Auto mic off, hold and release the face and say “Reply to Envy, orange” within two minutes of playback. Listen to the draft and say “Confirm reply”. The acknowledgment means the reply is ready for Envy to collect. On managed Wi-Fi Live, a clear command like “Tell Envy the design is ready” goes straight to the queue. If asked to clarify, repeat the full request with the intended name.
+With **Auto Live** enabled, the first answer goes to the agent that asked. Say “Cancel” to leave the question unanswered. With Auto Live off, hold and release the face and say “Reply to Envy, orange” within two minutes of playback. Listen to the draft and say “Confirm reply”. The acknowledgment means the reply is ready for Envy to collect. On managed Wi-Fi Live, a clear command like “Tell Envy the design is ready” goes straight to the queue. If asked to clarify, repeat the full request with the intended name.
 
 [Listen to both replies and inspect Envy’s receipts](docs/direct-replies.md) · [Follow this exchange from microphone to Observatory](docs/architecture.md) · [Set up a publisher](constellation/README.md#enable-agent-initiated-speech)
 
@@ -76,6 +76,8 @@ Hold the clock face until the listening bars appear, release and speak. Say “C
 
 In the [wearer test](qualification/Acceptance.md), seven was the last number heard. Miss Minute answered “four” and continued from eight through twenty. The answer belongs to its own turn, so it leaves the count in place. [How interruption works](docs/voice-interruption.md)
 
+**When she calls you.** With Auto Live on, a delayed job result or authorized server update starts a normal Live call on the next idle Wi-Fi check. The five white marks around 12 o’clock stay lit while Live is open on rc8. Speak over her to interrupt, or let her finish and keep talking. Tap while listening to end the call. “Queued” means the gateway saved your request. The worker must still claim it and obtain the agent’s reply.
+
 ## How Constellation fits
 
 ```mermaid
@@ -83,6 +85,7 @@ flowchart LR
   Badge["Wi-Fi badge"] <--> Gateway["Vercel gateway"]
   Gateway <--> Voice["OpenAI Live"]
   Gateway <--> Worker["Private worker"]
+  Gateway -->|Auto Live on next poll| Badge
   Browser["Browser mic"] <--> Companion["Conversations Companion"]
   Companion <--> BrowserVoice["OpenAI Live · separate call"]
   Companion <-->|Delegation| Adapter["Miss Minute Instance adapter"]
@@ -104,10 +107,10 @@ The badge talks to the metered voice gateway over Wi-Fi. Observatory connects to
 | What you want | What to do | What happens next |
 | --- | --- | --- |
 | Ask another agent for help | Say “Ask Envy to review the setup flow.” Clarify the name only if asked. | New work requires coordination grants and opens a fresh session. Ask “Agent status” to check the result. |
-| Hear a notice | Leave the paired badge idle in Wi-Fi Live mode. | The badge plays the notice and keeps the microphone closed. |
+| Hear a notice | Leave the paired badge idle in Wi-Fi Live mode. | With Auto Live on, the mic opens before the notice. Speak over it or continue afterward. |
 | Answer a question | Say “Tomorrow morning” during the automatic call or “Tell Flask tomorrow morning” after starting manually. | Flask can retrieve the answer to that question. A reply grants no additional tool permissions. |
 
-Incoming speech requires an authorized publisher. **Auto mic** is a separate opt-in for questions and resets at reboot. If the listening bars do not appear, use the face control. [Controls, time limits and recovery](constellation/README.md#wearing-the-badge)
+Incoming speech requires an authorized publisher. Enable **Auto Live** on the right of the speaker row in Settings to let a late job result, notice or question start a full call. This choice persists across sleep and reboot. Nearby speech can reach Live during that call. Turn it off for speaker-only inbox delivery. If the listening bars do not appear, use the face control. [Controls, time limits and recovery](constellation/README.md#wearing-the-badge)
 
 ## Find your way around
 

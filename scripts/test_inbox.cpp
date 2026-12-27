@@ -32,8 +32,10 @@ bool complete=true,online=false;
 std::atomic<bool> autoMic{false};
 std::atomic<unsigned> touches{0};
 int opened=0,events=0;
-enum class Action { Answer };
-void trigger(Action){++opened;}
+enum class Action { Answer, Incoming };
+int calls=0,offers=0;
+bool invite=false;
+void trigger(Action a){if(a==Action::Incoming)++calls;else ++opened;}
 const char *kind=nullptr;
 std::string pairing="synthetic";
 Client esp_http_client_init(Client c){
@@ -43,6 +45,7 @@ Client esp_http_client_init(Client c){
 }
 void esp_http_client_set_header(Client c,const char *name,const char *value){
     if(!strcmp(name,"Authorization"))assert("Bearer "+pairing==value);
+    else if(!strcmp(name,"X-Minute-Live")){assert(autoMic&&c->method==HTTP_METHOD_GET&&!strcmp(value,"1"));++offers;}
     else if(!strcmp(name,"X-Minute-Events"))assert(c->method==HTTP_METHOD_GET&&!strcmp(value,"1"));
     else if(!strcmp(name,"X-Minute-Event")){
         assert(c->method==HTTP_METHOD_POST&&!strcmp(value,"played"));
@@ -58,6 +61,12 @@ int esp_http_client_open(Client c,int){
 }
 int esp_http_client_fetch_headers(Client c){
     remaining=36000;
+    if(invite){
+        esp_http_client_event_t event{HTTP_EVENT_ON_HEADER,"X-Minute-Live","1",c->user_data};
+        c->event_handler(&event);
+        event.header_key="X-Minute-Item";event.header_value=id;
+        c->event_handler(&event);
+    }
     if(status==200){
         esp_http_client_event_t event{HTTP_EVENT_ON_HEADER,"Content-Type","application/octet-stream",c->user_data};
         c->event_handler(&event);
@@ -165,5 +174,15 @@ int main(){
     clockMs+=30001;status=204;inbox.poll();inbox.poll();
     assert(events==6&&opened==1);
     assert(displayWakes==played);
+    const int oldPlayed=played,oldAcks=acks,oldOffers=offers;
+    invite=true;status=204;autoMic=true;
+    clockMs+=50000;inbox.poll();++touches;inbox.poll();
+    clockMs+=50000;inbox.poll();autoMic=false;inbox.poll();
+    clockMs+=50000;inbox.poll();inbox.poll();
+    assert(calls==0&&offers==oldOffers+2);
+    autoMic=true;
+    clockMs+=50000;inbox.poll();inbox.poll();
+    assert(calls==1&&displayWakes==played+1&&!strcmp(inbox.item,id));
+    assert(inbox.phase==Inbox::Idle&&!inbox.ack&&played==oldPlayed&&acks==oldAcks);
     puts("Inbox offline, truncated, stale, interrupted and ACK retry cases passed");
 }

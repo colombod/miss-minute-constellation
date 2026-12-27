@@ -92,7 +92,7 @@ def organization(home, expected):
     data = json.loads(result.stdout)
     if data['individual']['id'] != expected or data['schema'] != 'agent-instance.organization/1':
         raise ValueError('Unexpected Constellation identity')
-    return data['organization']
+    return dict(data['organization'], revision=data['revision'])
 
 
 class Paired(NamedTuple):
@@ -151,17 +151,68 @@ def voice_name(label):
     return label.split(' ', 1)[0]
 
 
-def policy(home: Path):
+def capabilities(config):
+    # The instance names its voice and work assignments. Missing, malformed
+    # or overlapping scopes must not turn a message grant into task access.
+    raw = config['backend']['env'].get('MINUTE_ROUTING_ASSIGNMENTS')
+    groups = json.loads(raw) if raw else {}
+    if (not isinstance(groups, dict) or set(groups) - {'voice','tasks'} or
+            any(not isinstance(ids,list) or any(not isinstance(i,str) or not i.strip() for i in ids)
+                for ids in groups.values())):
+        raise ValueError('Invalid routing assignments')
+    voice, tasks = (set(groups.get(key, [])) for key in ('voice','tasks'))
+    if voice & tasks:
+        raise ValueError('Voice and task assignments must be distinct')
+    return voice, tasks
+
+
+def owner_roles(org):
+    return {a['id']:a for a in org['assignments'] if a['active'] and a['audience']['kind']=='owner'}
+
+
+def related(org, peer, direction):
+    return set(owner_roles(org)).intersection(
+        key for r in org['relationships'] if r['active'] and r[direction] and r['peer_agent_id']==peer
+        for key in r['assignment_ids'])
+
+
+def role_card(role):
+    return {k:role.get(k,'') for k in ('id','name','domain','purpose')}
+
+
+def task_scope(config, org, home, pin):
+    # Resolve both halves from their owning instances. Do not export another
+    # agent's instructions, tools, memory or owner configuration.
+    voice, tasks = capabilities(config)
+    outgoing = related(org, pin, 'send')
+    if not (voice & outgoing and tasks & outgoing):
+        return None
+    if isinstance(home,str):
+        target = organization(Path(home), pin)
+    else:
+        from paired_acp import organization as remote
+        target = remote(home)
+    incoming = related(target, config['instance_id'], 'receive')
+    if not incoming:
+        return None
+    roles = owner_roles(target)
+    return dict(revision=target['revision'], roles=[role_card(roles[k]) for k in sorted(incoming)],
+                via=sorted(tasks & outgoing))
+
+
+def policy(home: Path, config=None, org=None):
     """Only native relationships can authorize a voice exchange. Never use a label as identity."""
-    config = json.loads((home / 'config.json').read_text())['config']
+    if config is None:
+        config = json.loads((home / 'config.json').read_text())['config']
     own = json.loads((home / 'registered.json').read_text())['id']
     root = Path(json.loads((home / 'observatory.json').read_text())['home'])
     items = read(root)
     peers = roster(items, own, config['instance_id'])
     names = [name for name, _ in peers]
     env = config['backend']['env']
-    org = organization(home, config['instance_id'])
-    active = {a['id'] for a in org['assignments'] if a['active'] and a['audience']['kind'] == 'owner'}
+    if org is None:
+        org = organization(home, config['instance_id'])
+    active = set(owner_roles(org)) & capabilities(config)[0]
     by_id = {}
     for item in items:
         pin = (item.get('management') or {}).get('expected_id')
@@ -185,7 +236,7 @@ def policy(home: Path):
     def allowed(direction):
         permitted = set()
         for rel in org['relationships']:
-            if not (rel['active'] and rel[direction] and 'minute-voice' in active.intersection(rel['assignment_ids'])):
+            if not (rel['active'] and rel[direction] and active.intersection(rel['assignment_ids'])):
                 continue
             labels = by_id.get(rel['peer_agent_id'], [])
             if len(labels) != 1:
@@ -202,13 +253,13 @@ def policy(home: Path):
     return snapshot, items
 
 
-def targets(home: Path, workspace, now):
+def targets(home: Path, workspace, now, *, source=None):
     """Match the authorized peer to its pinned local installation or paired endpoint."""
     token = (home / 'secrets/directory.token').read_text().strip()
     match = re.fullmatch(r'mma1\.directory\.([a-f0-9]{32})\.(\d{10})\.[\w-]{86}', token)
     if not match or match[1] != workspace or int(match[2]) <= now:
         return {}
-    snapshot, items = policy(home)
+    snapshot, items = source if source is not None else policy(home)
     bindings = {}
     for label in snapshot['outgoing']:
         rows = [r for r in items if r.get('kind') == 'agent' and voice_name(r['label']) == label]

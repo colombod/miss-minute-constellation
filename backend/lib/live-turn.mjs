@@ -4,10 +4,21 @@ export class LiveTurns {
   generation=0
   open=true
   constructor(options){Object.assign(this,options)}
+  interruptReadback(){
+    const key=this.turn?.readingReply
+    if(!key||this.pendingJob?.id!==key)return
+    // Retire only automatic speech. The original result remains in agent
+    // status. Never grant heard-context credit for a partial reading.
+    this.pendingJob=undefined
+    this.settle?.(key,true)
+    this.log('agent reply interrupted')
+  }
   cut(disconnected=false){
+    if(!disconnected)this.interruptReadback()
     this.draft=undefined
     this.reviewed=undefined
     this.questionKey=''
+    this.questionReceipt=undefined
     if(!disconnected&&this.turn?.key)this.settle?.(this.turn.key)
     this.generation++
     this.abort?.abort()
@@ -19,6 +30,7 @@ export class LiveTurns {
     if(!this.turn && !delta.trim())return
     if(this.turn?.sealed){
       if(!/[\p{L}\p{N}]/u.test(delta))return
+      this.interruptReadback()
       if(this.turn.key)this.settle?.(this.turn.key)
       this.generation++
       this.abort?.abort()
@@ -69,6 +81,9 @@ export class LiveTurns {
     const signal=this.abort.signal
     let line
     try{
+      if(t.questionKey&&this.questionReceipt){
+        if(!await this.questionReceipt||!current())return
+      }
       const directory=await this.box.directory?.()
       if(!current())return
       const proposal=await this.plan(user,directory,{heard:this.heard,boundQuestion:!!t.questionKey,playedDraft:!!draft,
@@ -77,7 +92,9 @@ export class LiveTurns {
       const action=t.action=proposal.action
       this.log('voice decision '+action)
       const mic={draft,offer:d=>{t.draft=d},current,source:'mic',questionKey:t.questionKey,heard:this.heard,
-        previous:this.previous,sending:()=>{t.sending=true},queued:job=>{
+        previous:this.previous,result:job=>{
+          if(current())t.result=job
+        },sending:()=>{t.sending=true},queued:job=>{
           this.previous=job
           if(this.open)this.pendingJob=job
           this.heard=undefined
@@ -101,7 +118,10 @@ export class LiveTurns {
         line=result.line
       }else line=await this.route(proposal,this.box,mic,user,directory)
     }catch{
-      this.log('voice decision or execution unavailable')
+      // Replacement speech aborts the old proposal. It cannot report an
+      // error or speak over the new turn, and must never retry a send.
+      if(!current()||signal.aborted)return
+      this.log(!t.action?'voice decision unavailable':t.sending?'voice send outcome uncertain':'voice response unavailable')
       line='I could not verify the outcome. Please check the status before trying again.'
     }
     if(!current())return
@@ -109,6 +129,7 @@ export class LiveTurns {
     t.receipt=t.routed=true
     t.spoken=''
     t.lastOutput=undefined
-    await this.report(t.delegation??null,line||'I could not verify that request.')
+    if(t.result)this.pendingJob=t.result
+    await this.report(t.delegation??null,line||'I could not verify that request.',t.result)
   }
 }

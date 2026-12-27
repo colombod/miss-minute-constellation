@@ -23,14 +23,22 @@ flowchart LR
   V -->|Reasoning| E[Hosted Eve]
   E -->|Read-only MCP| A[Live directory]
   A --> D
+  O[Operator instructions and revision] -->|Opted-in private directory sync| D
   V -->|Signed job| J[Private mailbox]
   J -->|Atomic claim| W[Private worker]
   W <-->|ACP| P[Authorized agents]
   W <-->|Enrolled room| H[Conversations]
   W -->|Result by job ID| I[Outbox]
   I -->|Verified narration or later inbox| G
+  S[Authorized publisher] -->|Grant and event key| G
+  G -->|Auto Live offer on idle poll| B
+  B -->|New duplex call with item key| G
   V -->|Owner-bound request| M[Native memory]
 ```
+
+The [directory publisher](../constellation/sync.py) can include the full operator guidance and revision for [role routing](observatory.md#route-work-by-configured-responsibility). The gateway supplies that guidance, assignment purposes, templates and directed relationships before choosing a tool. Ordinary questions stay in conversation. The gateway builds a private task tool with a dynamic list of permitted roles. The decision selects one role and a task body. Server code binds the choice to a peer, verifies both directions of authority and checks pinned identity and revisions before delivery. A role choice cannot authorize an implicit message or Huddle. The worker rechecks both live organizations. The interpreter can still misunderstand a speaker, so the physical test must check which peer actually received the work.
+
+For Talk the profile endpoint returns the verified delegate’s label without the operator instructions. A profile can identify the responsible peer but cannot enqueue this task. Talk sessions opened before an adapter update may need to be reopened.
 
 The [model tool](../backend/lib/decision.mjs) selects conversation, reasoning, discovery, message, work, Huddle, status, memory, review or clarification. A turn uses one model decision even when Live did not request a delegation. No text directive is assembled for another language interpreter. The [gateway](../backend/lib/wrath.ts) checks the active turn, membership, directory lease and pinned bindings. A second name omitted from the proposed recipients blocks dispatch. The worker checks the authenticated envelope, local bindings and relationship permissions. A prior result can provide context for a pronoun only after confirmed playback in this call.
 
@@ -44,7 +52,7 @@ Each row supplies the route name, full label, allowed directions and Huddle elig
 
 The V2 envelope carries an operation, pinned participants and a bounded body. The worker acknowledges a claim independently of finishing ACP. A claimed job stays pending across microphone turns and call closure. Polling cadence controls when a ready result is noticed. Elapsed time never establishes success. The current mailbox serializes work per workspace. Ask for status while busy. A second job is not queued behind the first.
 
-The worker records the result locally before publishing it. Transient network failures trigger backed-off publication retries using the original ID. Startup reconciliation republishes saved results, never the request. A permanent refusal requires operator review. An interrupted execution without a saved answer is uncertain. Inspect receipts before taking action. A successful result enters the outbox. Only matching playback receipts retire the in-call result. When the call ends, inbox polling can deliver it later. A Huddle readback can retry speech from the saved answer without contacting the peers again. A second verification failure keeps the result in the inbox and triggers a spoken notice if the notice verifies. The [badge](../firmware/main/call_policy.hpp) limits a manually opened Live session to three minutes. The [gateway](../backend/api/voice.ts) closes the socket after 185 seconds. The call can end sooner on inactivity. Neither limit expires the peer job. A later inbox result plays with the microphone off. Only an opted-in incoming question can trigger an automatic reply window. A manual MCP call waits for ACP approval, completion or cancellation. Connection failures and upstream session limits can leave the outcome unknown. The worker does not grant interactive approval. A blocked peer operation requires review in the receiving agent.
+The worker records the result locally before publishing it. Transient network failures trigger backed-off publication retries using the original ID. Startup reconciliation republishes saved results, never the request. A permanent refusal requires operator review. An interrupted execution without a saved answer is uncertain. Inspect receipts before taking action. A successful result enters the outbox. A matching render receipt completes delivery. An intentional interruption retires automatic speech separately. When the call ends, inbox polling can deliver it later. A Huddle readback can retry speech from the saved answer without contacting the peers again. A second verification failure keeps the result in the inbox and triggers a spoken notice if the notice verifies. The [badge](../firmware/main/call_policy.hpp) limits a Live session to three minutes. The [gateway](../backend/api/voice.ts) closes the socket after 185 seconds. The call can end sooner on inactivity. Neither limit expires the peer job. With Auto Live enabled, a late result starts a new call. With it disabled, the inbox uses speaker-only delivery. A manual MCP call waits for ACP approval, completion or cancellation. Connection failures and upstream session limits can leave the outcome unknown. The worker does not grant interactive approval. A blocked peer operation requires review in the receiving agent.
 
 ### Path B — the upstream browser experience
 
@@ -203,8 +211,8 @@ sequenceDiagram
     participant W as Private worker
     participant A as Named agent
     B->>G: Speak a request
-    G->>G: Propose one typed action using the live directory
-    alt Missing name, missing permission or changed binding
+    G->>G: Propose one typed action using live grants and operator guidance
+    alt Unresolved recipient, missing permission or changed binding
         G-->>B: Clarify or report the blocker without sending
     else Authorized and mailbox available
         G->>G: Persist one job with pinned participants
@@ -222,8 +230,13 @@ sequenceDiagram
         A-->>W: Reply or approval blocker
         W->>W: Save result
         W->>G: Publish by original job ID
-        G-->>B: Verified Live narration or later inbox
-        B->>G: Acknowledge playback
+        alt Original call has ended and Auto Live is on
+            B->>G: Idle poll
+            G-->>B: Item key
+            B->>G: Start full duplex Live
+        end
+        G-->>B: Verified readback
+        B->>G: Report playback or intentional interruption
     end
 ```
 
@@ -237,38 +250,35 @@ If the worker is down, a request can stay queued while the badge answers ordinar
 
 ## A question from an agent
 
-Envy’s configured policy chooses when to call the [HTTP MCP endpoint](../backend/api/events.ts). Installing a pack alone does not subscribe the badge to every agent event. The call carries a signed grant for a specific publisher and workspace. A notice plays without opening a microphone. A question can start a short reply session if **Auto mic** is enabled.
+A publisher needs its workspace grant and current incoming permission to use [minute_speak](../backend/api/events.ts). The [gateway](../backend/lib/opening.ts) rechecks the inbox, quiet hours for incoming events and the exact item key when the first microphone batch arrives. Late results of requested work use the paired outbox independently of publisher grants.
 
 ```mermaid
 sequenceDiagram
-    participant E as Envy
-    participant G as Vercel gateway
+    participant S as Worker or authorized publisher
+    participant G as Constellation gateway
     participant B as Badge
     participant U as Wearer
-    E->>G: minute_speak with question and unique event key
-    G-->>E: queued
-    B->>G: Poll while idle
-    G-->>B: Spoken question and event key
-    B-->>U: Envy asks, which color?
-    B->>G: Acknowledge complete playback of this key
-    alt Auto mic enabled and prompt acknowledgment
-        B->>G: Open scoped voice call bound to that question
-        U->>B: Orange
-    else Manual reply within two minutes
-        U->>B: Hold, release, say Reply to Envy, orange
-        G-->>B: Read back the draft
-        U->>B: Confirm reply
+    S->>G: Save result, notice or question
+    B->>G: Idle Wi-Fi poll with Auto Live enabled
+    G-->>B: Pending item key, no audio
+    B->>B: Wake display and show mic indicator
+    B->>G: Open normal Live call with key and microphone frames
+    G->>G: Revalidate item and verify narrated sections
+    G-->>B: Stream update through Live
+    alt Wearer speaks over update
+        U->>B: Interrupt
+        B->>G: Speech and playback evidence
+        G->>G: Drop remaining audio without crediting a heard question
+    else Complete playback
+        B->>G: Speaker receipts
+        G->>G: Record delivery and bind first answer for a question
     end
-    B->>G: Microphone frames over the paired voice connection
-    G->>G: Verify sender, active question and expiry, then save once
-    G-->>B: Reply ready for Envy
-    E->>G: minute_status with original event key
-    G-->>E: answered, Orange
+    U->>B: Continue talking in the same call
 ```
 
 **What “reply ready” means.** The answer has been stored for the original publisher. It may still be waiting for collection. The publisher must poll using its own grant and event key. The answer is message data. It grants no tool permissions.
 
-The [badge](../firmware/main/inbox.inc) checks playback, touch generation and opt-in. The [window](../firmware/main/question.h) requires acknowledgment within eight seconds. After connection setup, the badge checks that playback finished less than twelve seconds ago. An automatic call lasts up to 30 seconds. Auto mic resets on restart. A failed or delayed acknowledgment, intervening touch, or interrupted playback cannot start an automatic call.
+The [badge](../firmware/main/inbox.inc) persists **Auto Live** locally, checks for intervening touches and uses the same [duplex call](../firmware/main/duplex.inc) as a manual hold. It polls only while idle. New items arriving during unrelated calls wait until the badge polls again. Standard builds default to off. An older gateway can still return buffered audio and use the legacy question-only window. A disconnect without a speaker receipt leaves the saved item pending. The [Live handler](../backend/lib/live.mjs) treats the opening as output and never routes it as a microphone instruction.
 
 The [gateway](../backend/api/voice.ts) accepts the question key only on the scoped live connection. Only the first mic turn inherits it. A reconnect drops the binding. The [event store](../backend/lib/events.ts) enforces one active question, a two-minute answer window, the exact sender and a 220-character limit. A different sender cannot read the answer. A failed write produces no success receipt. “Cancel” leaves the question unanswered. The explicit “Reply to Envy” and “Answer this question” commands still support a readback followed by “Confirm reply” for callers who prefer it.
 

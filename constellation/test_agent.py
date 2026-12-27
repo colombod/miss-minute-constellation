@@ -64,6 +64,15 @@ class Protocol(unittest.TestCase):
     def ask(self, message):
         self.send('session/prompt', sessionId=self.session, prompt=[dict(type='text', text=message)])
 
+    def test_assigned_delegate_is_advisory_in_talk(self):
+        self.gateway.propose=lambda text:dict(action='request_agent_task',delegate='Delta Agent',targets=['Delta'])
+        self.ask('Give me an update.')
+        self.agent.pool.submit(lambda:None).result(timeout=3)
+        line=self.agent.history(self.session)[-1][1]
+        self.assertIn('Delta Agent',line)
+        self.assertIn('Nothing sent',line)
+        self.assertEqual(self.gateway.asked,[])
+
     def test_native_context_is_private(self):
         (self.home/'config.json').write_text(json.dumps({'config':{'instructions':'Be brief.'}}))
         self.ask('[Configured agent instance context]\n' + 'private'*999 +

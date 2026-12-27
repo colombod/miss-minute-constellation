@@ -1,17 +1,18 @@
 import {blob} from './store.ts'
 import {setTimeout as delay} from 'node:timers/promises'
 
-type Item={key:string,at:number,text?:string}
+type Origin={kind?:string,participants?:string[]}
+type Item=Origin&{key:string,at:number,text?:string}
 type Queue={items:Item[],closed:string[]}
 export const outbox=(id:string)=>blob<Queue>('minute/outbox/'+id+'.json',()=>({items:[],closed:[]}))
 export const next=(q:Queue)=>q.items.find(x=>x.text)
-export function change(q:Queue,key:string,action:'begin'|'finish'|'ack'|'supersede',text?:string){
+export function change(q:Queue,key:string,action:'begin'|'finish'|'ack'|'supersede',text?:string,origin?:Origin){
   if(q.closed.includes(key))return false
   const i=q.items.findIndex(x=>x.key===key)
   if(action==='ack'&&next(q)?.key!==key)return false
   if(action==='begin'||action==='finish'){
     if(i>=0&&(q.items[i].text||action==='begin'))return false
-    const item={key,at:Date.now(),text}
+    const item={...origin,key,at:Date.now(),text}
     if(i>=0)q.items.splice(i,1)
     q.items.push(item)
   }else{

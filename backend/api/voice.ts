@@ -21,6 +21,7 @@ import {conversation} from '../lib/conversation.mjs'
 import {duplexCheck} from '../lib/duplex-check.mjs'
 import {liveConversation} from '../lib/live.mjs'
 import {mailbox} from './wrath.ts'
+import {openingFor} from '../lib/opening.ts'
 import {uuid} from '../lib/events.ts'
 import {Echo} from '../lib/echo.mjs'
 
@@ -46,6 +47,10 @@ server.on('upgrade',(req,socket,head)=>{
   const scoped=duplex&&!check&&req.headers['x-minute-scope']==='1'
   const question=req.headers['x-minute-question']
   const questionKey=scoped&&!lab&&uuid(question)?question:''
+  const inbox=req.headers['x-minute-inbox']
+  if(inbox!==undefined&&(!scoped||lab||question!==undefined||!uuid(inbox))){
+    socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');return
+  }
   const replay=check&&lab&&duplex
   const ping=check&&!replay
   const compact=batched||adaptive&&!check&&req.headers['x-minute-codec']==='ima1'
@@ -135,15 +140,23 @@ server.on('upgrade',(req,socket,head)=>{
         const began=Date.now()
         if(!agent&&check)agent=duplexCheck()
         if(!agent){
+          const opening=inbox?await openingFor(id,inbox):undefined
+          if(inbox&&!opening){stop('inbox changed',1008);return}
+          if(ws.readyState!==1)return
           try{settle=await reserve(id,'live')}catch{stop('budget unavailable',1013);return}
           if(ws.readyState!==1){await settle([{model:'gpt-live-1.1',usd:0}]);return}
           if(!duplex)echo=new Echo(adaptive,adaptive)
           const log=(event:string)=>console.info(event)
-          agent=useLive?liveConversation({questionKey,
+          agent=useLive?liveConversation({questionKey,opening,
             plan:lab?undefined:(user:string,dir:Directory,context:object,signal:AbortSignal)=>propose(id,user,dir,context,signal),
             memory:lab?undefined:(plan:Plan,signal:AbortSignal)=>nativeMemory(authorization,id,crypto.randomUUID(),plan,signal),
             readReply:scoped&&!lab?async (key:string)=>(await outbox(id).load()).items.find(item=>item.key===key)?.text:undefined,
-            narrate:scoped&&!lab?narrate:undefined,recover,numerals:new Numerals(),onUsage:row=>charges.push(row),adaptive,duplex,scoped,lab,route:lab?async()=>undefined:route,id,authorization:lab?'':authorization,settle:(key:string)=>{update(id,key,'supersede').catch(()=>log('receipt unavailable'))},box:mailbox(id),send:lab?async()=>({}):send,log}):conversation(sdk,send,log,false,lead)
+            narrate:scoped&&!lab?narrate:undefined,recover,numerals:new Numerals(),onUsage:row=>charges.push(row),adaptive,duplex,scoped,lab,route:lab?async()=>undefined:route,id,authorization:lab?'':authorization,settle:(key:string,interrupted=false)=>{
+              const receipt=opening?.key===key?opening.finish(interrupted):update(id,key,'supersede')
+              const saved=receipt.catch(()=>{log('receipt unavailable');return false})
+              waitUntil(saved)
+              return saved
+            },box:mailbox(id),send:lab?async()=>({}):send,log}):conversation(sdk,send,log,false,lead)
         }
         const responses:Buffer[]=[]
         let terminal=false

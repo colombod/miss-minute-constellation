@@ -40,9 +40,9 @@ separately. Physical recognition remains a separate acceptance test.
 
 ### C8 · Reconnect
 Disconnect during an eve lookup. Queue two results for one signed workspace.
-After restart fetch the oldest ready item, play it with the microphone closed,
-then acknowledge that exact ID. A failed transfer, restart or stale receipt
-cannot consume another item. An interrupted automatic readout stays pending.
+After restart fetch the oldest ready item. With Auto Live enabled open a scoped
+call before playback, otherwise keep the microphone closed. Acknowledge only that ID. A failed transfer, restart or stale receipt
+cannot consume another item. A disconnected readout stays pending.
 Live interruption supersedes the corresponding lookup. Delivery is at least
 once, so losing a receipt can replay a reply. Never run queued text as commands.
 
