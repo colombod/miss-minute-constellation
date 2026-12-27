@@ -54,4 +54,7 @@ if("$ENV{MINUTE_RESPONSE_SCOPE}" STREQUAL "1")
     set_source_files_properties(turn-guard/stream.cpp PROPERTIES COMPILE_OPTIONS "-O2;-ffp-contract=off" COMPILE_DEFINITIONS GUARD_TARGET)
 endif()
 
+if("$ENV{MINUTE_AUTO_LIVE}" STREQUAL "1")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MINUTE_AUTO_LIVE=1)
+endif()
 target_compile_definitions(${COMPONENT_LIB} PRIVATE MINUTE_HISTORY=1)

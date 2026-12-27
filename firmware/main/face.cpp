@@ -94,7 +94,8 @@ struct Dial {
             float dx=sinf(a),dy=-cosf(a);
             auto color=i%5?brass:ink;
             if(think && (int(f.ms/30)+60-i)%60<5)color=ivory;
-            if(hear && (i<3 || i>57 || (f.progress&&i*100<60*f.progress)))color=ivory;
+            if((f.micOpen||hear)&&(i<3||i>57))color=ivory;
+            if(hear&&f.progress&&i*100<60*f.progress)color=ivory;
             if(i%5)dot(180+int(151*dx),180+int(151*dy),2,color);
             else{
                 int end=i%15?141:136;

@@ -62,9 +62,9 @@ class Inventory(unittest.TestCase):
             (home/'secrets/directory.token').write_text('mma1.directory.'+workspace+'.2000000000.'+'a'*86)
             (home/'registered.json').write_text('{"id":"self"}')
             (home/'observatory.json').write_text('{"home":"/unused"}')
-            config = {'instance_id':'mine','backend':{'env':{'MINUTE_RECIPIENTS':'Delta,Nope',
+            config = {'instance_id':'mine','backend':{'env':{'MINUTE_ROUTING_ASSIGNMENTS':'{"voice":["minute-voice"]}', 'MINUTE_RECIPIENTS':'Delta,Nope',
                         'MINUTE_AGENTS':'Bravo,missing','MINUTE_QUIET':'21-08 UTC'}}}
-            (home/'config.json').write_text(json.dumps({'config':config}))
+            (home/'config.json').write_text(json.dumps({'config':config,'revision':2}))
             items = [dict(id='self', management={'expected_id':'mine'}),
                      dict(id='b', label='Bravo', kind='agent', management={'expected_id':'second'}, observation={'instance_id':'second'}),
                      dict(id='d', label='Delta',kind='agent',management={'expected_id':'pin'},
@@ -72,10 +72,10 @@ class Inventory(unittest.TestCase):
             peer = home.parent/'delta'
             peer.mkdir()
             (peer/'config.json').write_text(json.dumps({'config':dict(instance_id='pin',name='Delta Agent',enabled=True)}))
-            org = dict(assignments=[dict(id='minute-voice',active=True,audience={'kind':'owner'})],
+            org = dict(revision=7,assignments=[dict(id='minute-voice',active=True,audience={'kind':'owner'})],
                        relationships=[dict(peer_agent_id='pin',active=True,send=True,receive=False,assignment_ids=['minute-voice']),
                                       dict(peer_agent_id='second',active=True,send=False,receive=True,assignment_ids=['minute-voice'])])
-            with patch('directory.read',return_value=items), patch('directory.organization',return_value=org):
+            with patch('directory.read',return_value=items), patch('directory.organization',return_value=org), patch('sync.organization',return_value=org):
                 snapshot, _ = directory.policy(home)
                 self.assertEqual(snapshot, dict(roster=['Bravo','Delta'],incoming=['Bravo'],
                                                 outgoing=['Delta'],quiet='21-08 UTC'))
@@ -85,9 +85,19 @@ class Inventory(unittest.TestCase):
                     sync.sync(home, 1)
                     method, path, body, headers = client.request.call_args.args
                     self.assertEqual((method, path), ('POST', '/api/directory'))
-                    self.assertEqual(json.loads(body), dict(snapshot, at=1, bindings=[dict(name='Delta',label='Delta Agent',pin=directory.targets(home,workspace,1)['Delta'][2])]))
+                    payload=json.loads(body)
+                    self.assertEqual(payload.pop('organization')['revision'],7)
+                    self.assertEqual(payload, dict(snapshot, at=1, bindings=[dict(name='Delta',label='Delta Agent',pin=directory.targets(home,workspace,1)['Delta'][2])]))
                     self.assertTrue(headers['Authorization'].startswith('Bearer mma1.directory.'))
-                    client.close.assert_called_once()
+                    instructions='Role guidance. '*130
+                    config['instructions']=instructions
+                    (home/'config.json').write_text(json.dumps({'config':config,'revision':3}))
+                    with patch.dict('os.environ',MINUTE_ROUTING_INSTRUCTIONS='1'):
+                        sync.sync(home, 2)
+                    payload=json.loads(transport.return_value.request.call_args.args[2])
+                    self.assertEqual(payload['routing'],dict(revision=3,instructions=instructions))
+                    self.assertNotIn('backend',payload)
+                    self.assertEqual(client.close.call_count,2)
                 self.assertEqual(directory.targets(home, workspace, 1)['Delta'][1], 'Delta Agent')
                 self.assertEqual(directory.targets(home, '2'*32, 1), {})
                 self.assertEqual(directory.targets(home, workspace, 2000000000), {})
@@ -100,3 +110,39 @@ class Inventory(unittest.TestCase):
                 items.append(dict(id='alias',label='delta'))
                 self.assertEqual(directory.policy(home)[0]['outgoing'], [])
                 self.assertIn('No verified route',directory.answer(home,['Delta']))
+
+class DynamicRoles(unittest.TestCase):
+    def test_runtime_groups_peer_grant_and_summary(self):
+        def role(key):
+            return dict(id=key,name=key,active=True,audience={'kind':'owner'},purpose='Check station reports',domain='Coast')
+        def grant(peer,key):
+            return dict(active=True,peer_agent_id=peer,send=True,receive=True,assignment_ids=[key])
+        config=dict(instance_id='self',backend=dict(env={'MINUTE_ROUTING_ASSIGNMENTS':'{"voice":["dial"],"tasks":["desk"]}'}))
+        own=dict(assignments=[role('dial'),role('desk')],revision=3,
+                 relationships=[grant('peer','desk'),grant('peer','dial')])
+        peer=dict(assignments=[role('coast')],revision=4,relationships=[grant('self','coast')])
+        peer['assignments'][0]['instructions']='not for export'
+        routes={'North':('/peer','North','peer')}
+        with patch('directory.organization',return_value=peer):
+            def read():
+                return sync.bindings(config,own,routes,{'North':'north'})[0]
+            self.assertEqual(read()['task']['via'],['desk'])
+            self.assertEqual(read()['task']['roles'][0]['id'],'coast')
+            self.assertNotIn('not for export',json.dumps(read()))
+            self.assertEqual(read()['huddle'],'north')
+            peer['relationships'][0]['receive']=False
+            self.assertNotIn('task',read())
+            self.assertNotIn('huddle',read())
+            peer['relationships'][0]['receive']=True
+            own['assignments'][1]['audience']['kind']='shared'
+            self.assertNotIn('task',read())
+            own['assignments'][1]['audience']['kind']='owner'
+            own['relationships'][0]['send']=False
+            self.assertNotIn('task',read())
+            config['backend']['env'].clear()
+            self.assertNotIn('task',read())
+
+    def test_malformed_scope_does_not_expand_permissions(self):
+        for raw in ['{"voice":["a"],"tasks":["a"]}','{"voice":"a"}','{"other":["a"]}']:
+            with self.assertRaises(ValueError):
+                directory.capabilities({'backend':{'env':{'MINUTE_ROUTING_ASSIGNMENTS':raw}}})

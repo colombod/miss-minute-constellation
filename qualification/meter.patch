@@ -21,7 +21,7 @@
 @@ -648,7 +659,7 @@
      net::init();
  #endif
-     load_volume();
+     load_settings();
 -#if defined(MINUTE_FROZEN_DUPLEX) || defined(MINUTE_SHADOW)
 +#if 1
      volume.store(80); // Match acquisition gain in RAM without writing NVS.

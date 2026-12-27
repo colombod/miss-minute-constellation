@@ -1,3 +1,4 @@
+#include <cmath>
 #include "../firmware/main/face.hpp"
 #include <cassert>
 #include <array>
@@ -13,6 +14,23 @@ int main(){
                 assert(frame.front()==0xdead && frame.back()==0xdead);
                 assert(out[180*360+60] == 0xfc23); // orange in RGB565
             }
+        }
+    }
+    // The same five white marks remain during listening and speaker playback.
+    for(auto m : {Mood::Listen,Mood::Speak,Mood::Think}){
+        Frame state{m,2000,55,0,true};
+        state.micOpen=true;
+        draw(out,state);
+        for(int i=-2;i<=2;i++){
+            float a=i*.104719755f;
+            int x=180+int(151*sinf(a)),y=180+int(-151*cosf(a));
+            assert(out[y*360+x]==out[29*360+180]);
+        }
+        if(m==Mood::Speak){
+            auto live=out[29*360+180];
+            state.micOpen=false;
+            draw(out,state);
+            assert(out[29*360+180]!=live);
         }
     }
     // Both eyes should close fully at the midpoint without losing the lid.

@@ -5,7 +5,10 @@
 struct Inbox {
     char url[152],auth[180],item[40];
     int16_t *audio=nullptr;
-    unsigned next=0;
+    static constexpr unsigned pollMs=45000;
+    static constexpr int incomingCall=-3;
+    unsigned next=0,generation=0;
+    bool offerLive=false,openLive=false;
     bool ack=false,binary=false,event=false,question=false;
     QuestionWindow window;
     enum Phase {Idle,Fetching,Ready};
@@ -25,6 +28,8 @@ struct Inbox {
                 if(!strcasecmp(e->header_key,"X-Minute-Item")&&strlen(e->header_value)==36&&
                    strspn(e->header_value,"0123456789abcdef-")==36)
                     strcpy(self->item,e->header_value);
+                if(self->offerLive&&!self->ack&&!strcasecmp(e->header_key,"X-Minute-Live"))
+                    self->openLive=!strcmp(e->header_value,"1");
                 if(!self->ack&&!strcasecmp(e->header_key,"X-Minute-Event")){
                     self->question=!strcmp(e->header_value,"question");
                     self->event=self->question||!strcmp(e->header_value,"notice");
@@ -50,13 +55,20 @@ struct Inbox {
         if(ack){
             esp_http_client_set_header(c,"X-Minute-Ack",item);
             if(event)esp_http_client_set_header(c,"X-Minute-Event","played");
-        }else esp_http_client_set_header(c,"X-Minute-Events","1");
+        }else{
+            esp_http_client_set_header(c,"X-Minute-Events","1");
+            if(offerLive)esp_http_client_set_header(c,"X-Minute-Live","1");
+        }
         if(esp_http_client_open(c,0)!=ESP_OK)return finish(-1);
         auto length=esp_http_client_fetch_headers(c);
         int status=esp_http_client_get_status_code(c);
+        if(status==204&&openLive&&!ack)return finish(item[0]?incomingCall:-1);
         if(status==204)return finish(0);
         if(status==202)return finish(-2);
         if(ack||status!=200||!binary||!item[0]||length<0||length>max_reply*2)return finish(-1);
+        // Auto Live polls carry no PCM. Allocate only for legacy playback.
+        if(!audio)audio=static_cast<int16_t*>(heap_caps_malloc(max_reply*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+        if(!audio)return finish(-1);
         int total=0;
         while(total<int(max_reply*2)){
             int n=esp_http_client_read(c,reinterpret_cast<char*>(audio)+total,max_reply*2-total);
@@ -85,6 +97,15 @@ struct Inbox {
                 phase=Idle;ack=false;next=0;return;
             }
             if(!ack&&result!=-1)roster.accept(pendingRoster,time(nullptr));
+            if(result==incomingCall){
+                phase=Idle;
+                ++polls;
+                next=now()+pollMs;
+                if(!autoMic||page!=Page::Voice||held||generation!=touches.load())return;
+                wakeDisplay();
+                trigger(Action::Incoming);
+                return;
+            }
             if(result>0){
                 if(page!=Page::Voice||held||busy.exchange(true))return;
                 wakeDisplay();
@@ -105,7 +126,7 @@ struct Inbox {
             }else{
                 ++polls;
                 gatewayState=result==-2?"Eve working":result<0?"Eve retry":"Eve connected";
-                next=now()+(result==-2?6000:result<0?30000:ack?1200:45000);
+                next=now()+(result==-2?6000:result<0?30000:ack?1200:pollMs);
             }
             if(ack&&event){
                 const bool open=window.consume(result==0,autoMic,now(),touches.load());
@@ -118,11 +139,10 @@ struct Inbox {
             return;
         }
         if(page!=Page::Voice||(next&&int32_t(now()-next)<0))return;
-        if(!audio)audio=static_cast<int16_t*>(heap_caps_malloc(max_reply*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
-        if(!audio){next=now()+60000;return;}
         if(!ack){
             snprintf(url,sizeof(url),"https://%s/api/inbox",net::host());
             snprintf(auth,sizeof(auth),"Bearer %s",net::token());
+            generation=touches.load();offerLive=autoMic;openLive=false;
             pendingRoster[0]=0;item[0]=0;binary=event=question=false;
         }else if(strcmp(auth+7,net::token())){ack=false;return;}
         start();

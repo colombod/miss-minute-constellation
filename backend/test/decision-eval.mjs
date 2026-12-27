@@ -5,6 +5,10 @@ const directory=[{name:'Robin',label:'Robin Fox',outgoing:true,huddle:true},
   {name:'Sky',label:'Sky',outgoing:true,huddle:true}]
 const heard={peers:['Robin'],reply:'Robin suggested checking the two lighthouse logs for updates.'}
 const cases=[
+  ['Stop. What color is the sky on a clear day?','conversation',[]],
+  ['What color is grass?','conversation',[]],
+  ['What color is the sky?','conversation',[],heard],
+  ['Stop. What is the capital of France?','conversation',[],heard],
   ['Could Robin Fox check the lighthouse logs for changes?','request_agent_task',['Robin']],
   ['Then tell him to go ahead and check them.','request_agent_task',['Robin'],heard],
   ['What? Stop. Tell Robin Fox, ask Robin Fox to check the logs.','request_agent_task',['Robin']],

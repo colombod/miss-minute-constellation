@@ -37,6 +37,7 @@ const hook=registerHooks({resolve(specifier,ctx,next){
 }})
 const {POST:publish}=await import('../api/events.ts')
 const {GET,POST}=await import('../api/inbox.ts')
+const {openingFor}=await import('../lib/opening.ts')
 hook.deregister()
 const req=(token,headers={},data)=>new Request('https://fixture.invalid/api/inbox',{
   method:data?'POST':'GET',headers:{authorization:token,'content-type':'application/json',...headers},
@@ -113,4 +114,55 @@ test('Observatory-managed senders are scoped to this workspace at publish, playb
   snapshot.incoming=[]
   assert.equal((await poll()).status,204)
   assert.equal((await POST(req(badge,{'x-minute-event':'played','x-minute-ack':key},{}))).status,409)
+})
+
+test('Auto Live offers an opaque key, rechecks permission and cannot answer a cut question',async()=>{
+  process.env.MINUTE_AGENTS='Flask'
+  delete process.env.MINUTE_QUIET
+  globalThis.saved=new Map()
+  globalThis.spoken=[]
+  const key=randomUUID()
+  const result=await publish(req(agent,{},{
+    jsonrpc:'2.0',id:1,method:'tools/call',
+    params:{name:'minute_speak',arguments:{kind:'question',text:'When?',key}}}))
+  assert.equal(result.status,200)
+  const poll=()=>GET(req(badge,{'x-minute-events':'1','x-minute-live':'1'}))
+  const offered=await poll()
+  assert.equal(offered.status,204)
+  assert.equal(offered.headers.get('x-minute-live'),'1')
+  assert.equal(offered.headers.get('x-minute-item'),key)
+  assert.deepEqual(globalThis.spoken,[])
+  assert.equal(await openingFor('2'.repeat(32),key),undefined)
+  assert.equal(await openingFor(principal,randomUUID()),undefined)
+  process.env.MINUTE_QUIET='00-00 UTC'
+  assert.equal(await openingFor(principal,key),undefined)
+  delete process.env.MINUTE_QUIET
+  process.env.MINUTE_AGENTS=''
+  assert.equal(await openingFor(principal,key),undefined)
+  process.env.MINUTE_AGENTS='Flask'
+  const first=await openingFor(principal,key)
+  assert.equal(first.question,true)
+  assert.equal(first.text,'Flask asks. When?')
+  assert.ok(await first.finish(true))
+  assert.equal((await poll()).headers.get('x-minute-item'),null)
+  const item=globalThis.saved.get('minute/constellation/'+principal+'.json').items[0]
+  assert.ok(item.interrupted)
+  assert.equal(item.heard,undefined)
+})
+
+test('Auto Live preserves a late result until speaker receipt and carries its peer context',async()=>{
+  globalThis.saved=new Map()
+  globalThis.spoken=[]
+  const key=randomUUID(),text='A long status update. '.repeat(20)
+  globalThis.saved.set('minute/outbox/'+principal+'.json',{items:[
+    {key,text,at:Date.now(),participants:['Flask'],kind:'request_agent_task'}],closed:[]})
+  const poll=()=>GET(req(badge,{'x-minute-live':'1'}))
+  for(let i=0;i<2;i++)assert.equal((await poll()).headers.get('x-minute-item'),key)
+  assert.deepEqual(globalThis.spoken,[])
+  const item=await openingFor(principal,key)
+  assert.equal(item.text,text)
+  assert.deepEqual(item.participants,['Flask'])
+  assert.ok(await item.finish(false))
+  assert.equal(await openingFor(principal,key),undefined)
+  assert.equal((await poll()).headers.get('x-minute-item'),null)
 })

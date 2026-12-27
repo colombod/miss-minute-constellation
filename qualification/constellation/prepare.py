@@ -44,6 +44,8 @@ class Gateway {''')
         if(esp_transport_ws_set_auth(ws,auth)!=ESP_OK ||''')
     edit('gateway.hpp',r'esp_transport_ws_set_headers(ws,check?"X-Minute-Check: 1\r\n":headers)',
          'esp_transport_ws_set_headers(ws,staged)')
+    # The historical question fixture exercises PCM delivery followed by an answer window.
+    edit('inbox.inc','offerLive=autoMic;', 'offerLive=false;')
     edit('inbox.inc','        cfg.url=url;', '        cfg.buffer_size_tx=4096;cfg.url=url;')
     edit('inbox.inc','        esp_http_client_set_header(c,"Authorization",auth);','''        esp_http_client_set_header(c,"Cookie",proofCookie);
         esp_http_client_set_header(c,"Authorization",auth);''')
@@ -54,10 +56,11 @@ class Gateway {''')
                 }
                 message("MMA1 HEARD %u %u %u\n",heard,event,question);
                 if(heard){''')
-    edit('inbox.inc','                ++polls;',r'''                message("MMA1 POLL %u %u %u\n",unsigned(-result),ack,event);
+    edit('inbox.inc','            }else{\n                ++polls;',r'''            }else{
+                message("MMA1 POLL %u %u %u\n",unsigned(-result),ack,event);
                 ++polls;''')
     edit('main.cpp','void touch(lv_event_t *e){','void touch(lv_event_t *e){return;')
-    edit('main.cpp','    load_volume();','    volume.store(80);')
+    edit('main.cpp','    load_settings();','    volume.store(80);autoMic=false;')
     edit('main.cpp','#include "duplex.inc"', '''static unsigned proofArmed=0,proofCalls=0,proofWindows=0;
 static constexpr unsigned proofCapacity=24*24000;
 static int16_t *proofAudio=nullptr;
@@ -136,7 +139,7 @@ static int16_t *proofEvent=nullptr;
 '''
     edit('main.cpp', main[start:cut],driver)
     edit('main.cpp', 'answering?30000:CallPolicy::limitMs','30000')
-    edit('main.cpp', '            inbox.next=now()+2200;',r'''            message("MMA1 ENDED %u\n",!problem);
+    edit('main.cpp', '            inbox.next=now()+(incoming?Inbox::pollMs:2200);',r'''            message("MMA1 ENDED %u\n",!problem);
             inbox.next=now()+2200;''')
     main=(target/'main.cpp').read_text()
     a=main.index('        if(liveArmed){',main.index('void voice(void*)'))

@@ -1,6 +1,42 @@
 # What has actually worked?
 
-**Test record · 24 December 2026** · [Architecture and ownership](architecture.md) · [Setup](observatory.md#conversations-huddles)
+**Test record · 27 December 2026** · [Architecture and ownership](architecture.md) · [Setup](observatory.md#conversations-huddles)
+
+## Physical Wi-Fi badge · 27 December 2026
+
+The paired rc8 badge used its own mic and speaker over Wi-Fi. The Volt headphones beside its mic supplied synthetic speech. The gateway ran with configuration revision 21 and organization revision 6. The live directory showed five eligible task roles. No Teams check or external post was requested.
+
+| Check | Observed result |
+| --- | --- |
+| Short request without a name | “Ask Strategic Command to pick speed or reliability for a lighthouse” reached Roy twice. His first reply referenced “fetal reliability.” Delivery succeeded but the task meaning was wrong. A second voice reading the same sentence produced a 223-character answer beginning “Pick reliability.” |
+| Same call | The badge acknowledged that second reply at 03:25:59 UTC. Two subsequent questions selected conversation and produced confirmed speaker writes on the same connection. |
+| Delayed peer result | At 03:28:09 UTC the call ended at its duration limit. The worker had claimed a fresh task for Roy. His 424-character story was saved after disconnect, beyond the former 320-character cutoff. A new Auto Live call opened at 03:28:55 and the badge acknowledged complete narration at 03:29:27. The inbox cleared. |
+| Follow-up after automatic readback | A new spoken question about grass was classified as conversation and produced a confirmed speaker write at 03:29:45 on the reopened call. The wearer heard “safe at last” and the answer about grass without touching the badge. |
+| Limits of this check | The original short-request transcript was not retained, so the cause of that earlier clarification remains uncertain. The two voice samples demonstrate that a correctly chosen agent can still receive misrecognized words. |
+
+## Badge routing by role · 25 December 2026
+
+After a fresh verified 16 MB backup, the installed 0.8.0-rc8 app matched the build byte for byte. All flash outside the app matched preflight. The wearer confirmed that the five white dial marks around 12 stayed lit during speech.
+
+| Check | Observed result |
+| --- | --- |
+| Live configuration | The installed Eve adapter and worker used configuration revision 20 and organization revision 5. The signed directory listed four task destinations with role titles. This is a snapshot. Discover the current assignments with [the routing setup](observatory.md#route-work-by-configured-responsibility). |
+| Proposals without dispatch | 13 synthetic checks covered four roles, both workstream phrasings, ordinary questions and ambiguity. The workstream proposals selected Roy Mustang. No Teams data was requested from Roy. |
+| Short voice request | “Ask Strategic Command to pick speed or reliability for a lighthouse” worked as text. The physical call asked for clarification and sent nothing. The production log recorded the decision without the spoken text, so the cause is unresolved. |
+| Role-only handoff | An inbox notification opened Wi-Fi Live. In the same call the wearer asked the strategic command specialist to choose and explain. One private task was queued, claimed and completed by Roy without naming him. He chose reliability and mentioned backup power and fault alerts. The wearer confirmed hearing the reply. The gateway recorded an interruption during narration, so full playback is unverified. |
+| Follow-up | The call stayed open. An intermediate turn logged a failure, then the badge acknowledged audio and the wearer confirmed the grass question was answered without a touch. This did not test a real peer reply arriving after the first call ended. |
+
+## Auto Live and configured assignments · 24 December 2026
+
+The 0.8.0-rc7 badge image was read back byte for byte. Protected flash regions matched the preflight backup. Auto Live was enabled for this installation.
+
+| Check | Observed result |
+| --- | --- |
+| Server-triggered Wi-Fi call | A synthetic train announcement survived a dropped connection and restarted on the next poll. The second call recorded the spoken interruption and stopped the readback. The wearer confirmed the subsequent grass answer. |
+| Ordinary speech | The sky request incorrectly triggered agent clarification. The revised gateway selected conversation for the synthetic sky prompt. This text test does not establish speech recognition accuracy. |
+| Revision 19 | Both synthetic workstream phrasings selected the configured delegate. Four ordinary questions stayed conversational, an ambiguous pronoun required clarification and an explicitly named task selected its recipient. The profile test left the job record unchanged. |
+| Installed Talk adapter | In an isolated ACP session the installed adapter identified the configured delegate for “Give me a workstream update” and reported that it sent nothing. No Teams content was accessed. |
+| Long-answer checks | Synthetic audio frames covered delayed sections, voice cuts, touch, disconnect, delivery receipts, follow-up and the question acknowledgment boundary. These checks do not measure real room acoustics. |
 
 ## Structured routing qualification
 

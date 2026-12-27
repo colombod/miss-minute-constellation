@@ -37,7 +37,7 @@ git diff --check
 git status --short --branch
 ```
 
-Run firmware installer tests in a separate Python process with `PYTHONPATH=scripts:qualification/replay`. Both `scripts/` and `constellation/` contain an `install.py`, so putting the adapter first can load the wrong installer.
+Run firmware installer tests in a separate Python process with `PYTHONPATH=scripts:qualification/replay:constellation`. Both `scripts/` and `constellation/` contain an `install.py`, so putting the adapter first can load the wrong installer.
 
 Use the [software and firmware checks](docs/installation.md#reproduce-the-build) for the changed components. Run only authorized [live checks](docs/onboarding.md#acceptance). Record the exact interface, revision, installed version, outcome, evidence and remaining gap for each check. Distinguish queued work, peer replies, returned result, playback receipt and human hearing. A browser pass cannot certify a badge. A successful lookup cannot certify a new task.
 

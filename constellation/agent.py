@@ -242,8 +242,10 @@ class Agent:
                 elif action in ('conversation','reason'):
                     local=False
                     answer=self.gateway.ask(key,reasoning)
+                elif action=='request_agent_task' and plan.get('delegate'):
+                    answer=(plan['delegate']+' is the assigned delegate. This session cannot send private tasks. Nothing sent.')
                 elif action=='clarify':
-                    answer='Which agent and what should I ask?'
+                    answer='I didn’t catch the request. Could you say it again?'
                 elif action=='cancel':
                     answer='Nothing sent.'
                 else:

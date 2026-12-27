@@ -16,7 +16,7 @@ export function sender(header:string|null,key:string,agents=enabled(),now=Date.n
   return who&&agents.includes(who.agent)?who:undefined
 }
 
-type Event={key:string,agent:Agent,text:string,kind:'notice'|'question',at:number,heard?:number,answer?:string}
+type Event={key:string,agent:Agent,text:string,kind:'notice'|'question',at:number,heard?:number,interrupted?:number,answer?:string}
 type State={items:Event[],version?:string}
 export const events=(id:string)=>blob<State>('minute/constellation/'+id+'.json',()=>({items:[]}))
 export const uuid=(key:unknown):key is string=>typeof key==='string'&&
@@ -35,13 +35,13 @@ export function eventAction(q:State,agent:Agent,input:any,now=Date.now()){
        text.length>135||/\p{C}/u.test(text))throw Error('content')
     if(found&&(found.kind!==kind||found.text!==text))throw Error('conflict')
     if(!found){
-      if(q.items.length>=96||q.items.filter(e=>!e.heard&&now-e.at<3600000).length>=8)throw Error('full')
+      if(q.items.length>=96||q.items.filter(e=>!e.heard&&!e.interrupted&&now-e.at<3600000).length>=8)throw Error('full')
       q.items.push({key,agent,text,kind,at:now})
       return {state:'queued',changed:true}
     }
   }else if(input.op!=='status')throw Error('operation')
   if(!found)throw Error('unknown')
-  const state=found.answer?'answered':found.heard?
+  const state=found.interrupted?'interrupted':found.answer?'answered':found.heard?
     found.kind==='question'&&now-found.heard>=120000?'expired':'played':
     now-found.at>=3600000?'expired':'queued'
   return {state,answer:found.answer,changed:false}
@@ -59,19 +59,20 @@ export function quiet(policy:string|undefined,now=Date.now()){
 }
 export function speech(q:State,agents:readonly Agent[],now=Date.now()){
   if(active(q,now))return
-  const e=q.items.find(x=>!x.heard&&agents.includes(x.agent)&&now-x.at<3600000)
+  const e=q.items.find(x=>!x.heard&&!x.interrupted&&agents.includes(x.agent)&&now-x.at<3600000)
   if(!e)return
   const question=e.kind==='question'
   return {key:e.key,question,text:question?
     e.agent+' asks. '+e.text:
     'Message from '+e.agent+'. '+e.text}
 }
-export function heard(q:State,key:string,agents:readonly Agent[],now=Date.now()){
+export function heard(q:State,key:string,agents:readonly Agent[],now=Date.now(),interrupted=false){
   const e=q.items.find(e=>e.key===key)
   if(!e||!agents.includes(e.agent))return false
   if(e.heard)return true
   if(speech(q,agents,now)?.key!==key)return false
-  e.heard=now
+  if(interrupted)e.interrupted=now
+  else e.heard=now
   return true
 }
 export function answer(q:State,key:string,agent:Agent,text:string,now=Date.now()){

@@ -1,9 +1,9 @@
-import {listAgents,type Directory} from './directory.ts'
+import {assignments,listAgents,taskScope,type Directory} from './directory.ts'
 import {answer,active,type events} from './events.ts'
 import {createHash, randomUUID, verify} from 'node:crypto'
 
 export type Job={id:string,phase:'draft'|'queued'|'claimed'|'done'|'unknown'|'cancelled',
-  message:string,at:number,reply?:string,recipient?:string,participants?:string[],kind?:string}
+  message:string,at:number,reply?:string,recipient?:string,assignmentRevision?:number,participants?:string[],kind?:string}
 export type Snapshot={job?:Job,version?:string}
 export interface Mailbox {
   privateRoute:boolean
@@ -19,10 +19,10 @@ export function workerWorkspace(auth:string|null,publicKey:string){
   const sig=Buffer.from(m[3],'base64url')
   return sig.toString('base64url')===m[3]&&verify(null,Buffer.from(m[1]),publicKey,sig)?m[2]:null
 }
-export type Plan={action:string,targets:string[],body:string,key:string,journal:string,number:number}
+export type Plan={assignment?:number,action:string,targets:string[],body:string,key:string,journal:string,number:number}
 type Draft={key:string,agent:string,text:string}
 type Live={draft?:Draft,offer?:(draft:Draft)=>void,current:()=>boolean,source:'mic',questionKey?:string,heard?:{peers:string[],reply:string},
-  queued:(job:Job)=>void,sending:()=>void,previous?:Job}
+  result?:(job:Job)=>void,queued:(job:Job)=>void,sending:()=>void,previous?:Job}
 export const statusLine=(job?:Job)=>{
   if(!job)return 'No requests on record.'
   const name=job.participants?.join(' and ')||job.recipient||'The agent'
@@ -42,6 +42,17 @@ function named(text:string,name:string){
   const a=words(text),b=words(name).join('')
   return a.some((_,i)=>a.slice(i,i+1).join('')===b||a.slice(i,i+2).join('')===b||
     a.slice(i,i+words(name).length).join('')===b)
+}
+// Operator guidance selects a specialist. Only a current, pinned outgoing
+// relationship can authorize delivery, independently of the model.
+export function assignedPeer(plan:Plan,policy?:Directory){
+  if(plan.action!=='request_agent_task'||plan.targets.length!==1||!plan.assignment)return
+  const evidence=assignments(policy)[plan.assignment-1]
+  if(!evidence)return
+  const [name]=plan.targets
+  const agent=listAgents(policy).find(a=>a.name===name&&a.outgoing)
+  if(!agent||agent.task===false)return
+  if(evidence.peer?evidence.peer===name:named(evidence.text,name)||named(evidence.text,agent.label))return agent
 }
 export async function route(plan:Plan,box:Mailbox,live:Live|undefined,user:string,observed?:Directory){
   const {action,body,targets}=plan
@@ -79,10 +90,11 @@ export async function route(plan:Plan,box:Mailbox,live:Live|undefined,user:strin
   if(action==='get_task_status'){
     const {job}=await box.load()
     if(targets.some(x=>!job?.participants?.includes(x)&&job?.recipient!==x))return 'I have no current result for that agent.'
+    if(job?.phase==='done'&&job.reply)live?.result?.(job)
     return statusLine(job)
   }
   if(action==='cancel')return 'I did not send a new request. Already accepted work may continue.'
-  if(action==='clarify')return 'Which agent and what would you like me to ask?'
+  if(action==='clarify')return 'I didn’t catch the request. Could you say it again?'
   if(!sends.has(action))return
   if(!live||live.source!=='mic'||!live.current()||!policy?.at||!box.privateRoute)return 'I cannot verify a live connection. Nothing sent.'
   const room=action==='start_huddle'
@@ -90,6 +102,10 @@ export async function route(plan:Plan,box:Mailbox,live:Live|undefined,user:strin
     new Set(targets).size!==targets.length)return 'Please specify the recipients and a short request.'
   if(agents.some(a=>!targets.includes(a.name)&&(named(user,a.name)||named(user,a.label))))
     return 'Please clarify who should receive the request. Nothing sent.'
+  const assigned=assignedPeer(plan,policy)
+  if(plan.assignment&&(!assigned||assignedPeer(plan,observed)?.name!==assigned.name||
+     observed?.routing?.revision!==policy.routing?.revision||observed?.routing?.instructions!==policy.routing?.instructions))
+    return 'I could not verify the current assignment. Nothing sent.'
   const participants=[]
   for(const name of targets){
     const agent=agents.find(a=>a.name===name)
@@ -97,9 +113,13 @@ export async function route(plan:Plan,box:Mailbox,live:Live|undefined,user:strin
     const before=observed?.bindings?.find(b=>b.name===name)
     if(!agent?.outgoing||!binding||before?.pin!==binding.pin||room&&(!agent.huddle||before.huddle!==binding.huddle))
       return 'I could not verify the current permissions for every participant. Nothing sent.'
-    if(!named(user,name)&&!named(user,agent.label)&&!(targets.length===1&&live.heard?.peers.length===1&&live.heard.peers[0]===name))
+    if(assigned?.name!==name&&!named(user,name)&&!named(user,agent.label)&&!(targets.length===1&&live.heard?.peers.length===1&&live.heard.peers[0]===name))
       return 'Which agent did you mean?'
-    participants.push({name,pin:binding.pin,...(room?{huddle:binding.huddle}:{})})
+    const scope=action!=='message_agent'?taskScope(policy,binding):undefined
+    if(action!=='message_agent'&&policy.organization&&(!scope||!observed||
+       JSON.stringify(scope)!==JSON.stringify(taskScope(observed,before))))
+      return 'I could not verify the task relationship. Nothing sent.'
+    participants.push({name,pin:binding.pin,...(scope?{scope}:{}),...(room?{huddle:binding.huddle}:{})})
   }
   const message=JSON.stringify({v:2,action,participants,body})
   if(Buffer.byteLength(message)>880)return 'Please shorten the request or use fewer participants.'
@@ -107,7 +127,7 @@ export async function route(plan:Plan,box:Mailbox,live:Live|undefined,user:strin
   if(job&&['claimed','queued','unknown'].includes(job.phase))return statusLine(job)
   if(job&&live.previous?.id===job.id&&live.previous.message===message)return statusLine(job)
   if(!live.current()||!listAgents(policy).length)return 'The request expired. Nothing sent.'
-  const next:Job={id:randomUUID(),phase:'queued',kind:action,participants:targets,recipient:targets[0],message,at:Date.now()}
+  const next:Job={id:randomUUID(),phase:'queued',...(assigned&&policy.routing?{assignmentRevision:policy.routing.revision}:{}),kind:action,participants:targets,recipient:targets[0],message,at:Date.now()}
   live.sending()
   await box.save({job:next,version})
   live.queued(next)
@@ -122,11 +142,14 @@ export async function workerAction(input:unknown,box:Mailbox){
   if(input.op==='next'||input.op==='claim'){
     if(job.phase!=='queued'||!job.participants?.length)return null
     const policy=await box.directory?.()
+    if(job.assignmentRevision!==undefined&&job.assignmentRevision!==policy?.routing?.revision)return null
     const envelope=JSON.parse(job.message)
     if(!listAgents(policy).length||envelope.v!==2||!sends.has(envelope.action)||!policy?.at||
        envelope.participants.length!==job.participants.length||
        !job.participants.every((name,i)=>policy.outgoing.includes(name)&&envelope.participants[i].name===name&&
          policy.bindings?.some(b=>b.name===name&&b.pin===envelope.participants[i].pin&&
+         (envelope.action==='message_agent'||(!policy.organization&&!envelope.participants[i].scope)||
+            (!!b.task&&JSON.stringify(taskScope(policy,b))===JSON.stringify(envelope.participants[i].scope)))&&
          (envelope.action!=='start_huddle'||b.huddle&&b.huddle===envelope.participants[i].huddle))))return null
     if(input.op==='next')return box.forwardSSH?{id:job.id,message:job.message,at:Math.floor(Date.now()/1000)}:null
     if(!('v' in input)||input.v!==2||!('id' in input)||input.id!==job.id||

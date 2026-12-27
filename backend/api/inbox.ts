@@ -1,9 +1,10 @@
 import {directory} from '../lib/directory.ts'
-import {events,speech,enabled,quiet,heard} from '../lib/events.ts'
+import {pending} from '../lib/opening.ts'
+import {events,enabled,heard} from '../lib/events.ts'
 import {blob} from '../lib/store.ts'
 import {profilePrincipal,workspace} from '../lib/access.ts'
 import {publicKey} from '../lib/paired.ts'
-import {next,outbox,update} from '../lib/outbox.ts'
+import {update} from '../lib/outbox.ts'
 import {reserve} from '../lib/budget.ts'
 import {luna,mini} from '../lib/meter.mjs'
 import {begin} from '../lib/eve.mjs'
@@ -16,21 +17,21 @@ const valid=(s:string)=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s)
 export async function GET(req:Request){
   const id=workspace(req.headers.get('authorization'),publicKey)
   if(!id)return status(401)
-  const policy=await directory(id)
+  const {policy,incoming,q,item}=await pending(id,req.headers.get('x-minute-events')==='1')
   // The paired badge can show the same summary as Observatory without
   // exposing peer identities on the lock screen or the serial port.
   const summary=policy?.at?{'X-Minute-Roster':[policy.at,policy.roster.length,policy.reachable??-1,
     policy.outgoing.length,policy.incoming.length].join(' ')}:undefined
   const idle=(code:number)=>new Response(null,{status:code,headers:{...headers,...summary}})
-  const agents=policy?.incoming??enabled()
-  const incoming=agents.length&&req.headers.get('x-minute-events')==='1'&&!quiet(policy?.quiet??process.env.MINUTE_QUIET)?
-    speech(await events(id).load(),agents):undefined
-  const q=await outbox(id).load(),item=incoming??next(q)
   if(!item?.text){
     if(q.items.some(x=>Date.now()-x.at<90000))return idle(202)
     // A peer claim has no deadline. Keep normal sleep and inbox polling
     // until the worker posts a result instead of holding the radio awake.
     return idle(204)
+  }
+  if(req.headers.get('x-minute-live')==='1'){
+    return new Response(null,{status:204,headers:{...headers,...summary,
+      'X-Minute-Live':'1','X-Minute-Item':item.key}})
   }
   const input=item.text.length>220?item.text.slice(0,195)+'... More is available.':item.text
   const finish=await reserve(id,'tts').catch(()=>null)

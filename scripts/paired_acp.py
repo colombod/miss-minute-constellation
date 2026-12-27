@@ -28,7 +28,7 @@ def verify(peer, context, headers, organization_only=False):
         if organization_only:
             if data['schema'] != 'agent-instance.organization/1' or data['individual']['id'] != peer.pin:
                 raise RuntimeError('Peer identity changed')
-            return data['organization']
+            return dict(data['organization'], revision=data['revision'])
         if (data.get('instance_id') != peer.pin or data.get('name') != peer.title
                 or data.get('enabled') is not True or data.get('setup_complete') is not True):
             raise RuntimeError('Paired instance unavailable')
@@ -54,12 +54,16 @@ class Transport:
 
 
 @contextmanager
-def connect(peer):
+def connect(peer, *, task_file=None):
     from websockets.sync.client import connect as open_socket
     context = ssl.create_default_context()
     context.load_verify_locations(cafile=str(peer.certificate))
     headers = {'Authorization': 'Bearer ' + peer.token_file.read_text().strip()}
     verify(peer, context, headers)
+    if task_file is not None:
+        if task_file.is_symlink() or not task_file.is_file() or task_file.stat().st_mode & 0o077:
+            raise PermissionError("Unsafe private task credential")
+        headers = {"Authorization": "Bearer " + task_file.read_text().strip()}
     # A sleeping host can miss the first upgrade. Retry only the handshake,
     # before any ACP session request or user prompt has been sent.
     for attempt in range(2):
@@ -71,5 +75,9 @@ def connect(peer):
             if attempt:
                 raise
             verify(peer, context, headers)
+    if task_file is not None:
+        if task_file.is_symlink() or not task_file.is_file() or task_file.stat().st_mode & 0o077:
+            raise PermissionError("Unsafe private task credential")
+        headers = {"Authorization": "Bearer " + task_file.read_text().strip()}
     with connection as ws:
         yield Transport(ws)

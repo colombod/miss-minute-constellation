@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto'
 import {nativeMemory} from '../lib/memory.mjs'
 import {meteredTurn} from '../lib/metered-turn.ts'
 import {mailbox} from './wrath.ts'
-import {route} from '../lib/wrath.ts'
+import {assignedPeer,route} from '../lib/wrath.ts'
 import {session} from '../lib/store.ts'
 import {collect,respond,style} from '../lib/review.mjs'
 import {publicKey} from '../lib/paired.ts'
@@ -17,8 +17,11 @@ async function run(request:Request){
     try{
       const {user}=await request.json()
       if(typeof user!=='string'||!user.trim()||user.length>3000)return new Response(null,{status:400})
-      const plan=await propose(principal,user,await directory(principal),{},request.signal)
-      return Response.json(plan,{headers:{'Cache-Control':'private, no-store'}})
+      const policy=await directory(principal)
+      const plan=await propose(principal,user,policy,{},request.signal)
+      const {assignment,...publicPlan}=plan
+      const delegate=assignedPeer(plan,policy)?.label
+      return Response.json({...publicPlan,delegate},{headers:{'Cache-Control':'private, no-store'}})
     }catch{return new Response(null,{status:503})}
   }
   const id=workspace(request.headers.get('authorization'),publicKey)

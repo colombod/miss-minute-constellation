@@ -2,6 +2,9 @@
 export const policy=Object.freeze({
   onset:.85, windows:3, sustain:.35, preRoll:12, duplexPreRoll:60, agreement:10, hold:10, rearm:55,
   tail:30, maxPause:150, gain:11, sealMs:1750, quietMs:800, ackMs:800,
+  // Keep individual speech requests below the short notification size.
+  // This bounds each verified audio buffer, not the duration of peer work.
+  readbackChars:180,
   resultPollMs:2500, idleMs:60000, referenceLimit:254, echoDelayMs:5
 })
 

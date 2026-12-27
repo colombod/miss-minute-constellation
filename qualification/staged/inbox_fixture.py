@@ -59,7 +59,7 @@ def prepare(folder):
         ('#ifdef MINUTE_GATE_D\nbool gatePause=false;', '#define MINUTE_GATE_D 1\n#ifdef MINUTE_GATE_D\nbool gatePause=false;'),
         ('#include "timing.inc"', '#undef MINUTE_GATE_D\n#include "timing.inc"'),
         ('void touch(lv_event_t *e){', 'void touch(lv_event_t *e){return;'),
-        ('    load_volume();', '    volume.store(80);'),
+        ('    load_settings();', '    volume.store(80);autoMic=false;'),
     ]:
         if main.count(marker) != 1:
             raise ValueError('Unexpected fixture boundary')

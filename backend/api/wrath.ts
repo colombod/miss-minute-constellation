@@ -25,7 +25,8 @@ export function mailbox(id:string):Mailbox{
     async save({job,version}){
       // Keep the claim until the result is durable. A replay of finish for
       // the same key cannot reopen acknowledged speech or enqueue it twice.
-      if(job?.phase==='done'&&job.reply)await update(id,job.id,'finish',statusLine(job))
+      if(job?.phase==='done'&&job.reply)await update(id,job.id,'finish',statusLine(job),
+        {kind:job.kind,participants:job.participants})
       const saved=await put(path,JSON.stringify(job),{access:'private',addRandomSuffix:false,
         contentType:'application/json',...(version?{ifMatch:version}:{allowOverwrite:false})})
       if(job?.phase==='queued'&&mode==='push'){

@@ -1,6 +1,6 @@
 --- a/firmware/main/main.cpp
 +++ b/firmware/main/main.cpp
-@@ -166,6 +166,7 @@
+@@ -197,6 +197,7 @@
      lv_obj_invalidate(canvas);
  }
  void touch(lv_event_t *e){
@@ -8,7 +8,7 @@
      auto code=lv_event_get_code(e);
      if(code!=LV_EVENT_PRESSED && code!=LV_EVENT_PRESSING && code!=LV_EVENT_RELEASED && code!=LV_EVENT_PRESS_LOST)return;
      bool dark=backgroundPoll.load();
-@@ -363,266 +364,41 @@
+@@ -409,271 +410,41 @@
      return count;
  }
  void voice(void*){
@@ -255,8 +255,10 @@
 -        }
 -        bool measure=cmd==Action::Measure;
 -        const bool answering=cmd==Action::Answer;
--        if(!measure&&cmd!=Action::Talk&&!answering)continue;
--        if(answering&&(!useGateway()||!autoMic||page!=Page::Voice||!net::ready()))continue;
+-        const bool incoming=cmd==Action::Incoming;
+-        if(!measure&&cmd!=Action::Talk&&!answering&&!incoming)continue;
+-        if(incoming&&inbox.generation!=touches.load())continue;
+-        if((incoming||answering)&&(!useGateway()||!autoMic||page!=Page::Voice||!net::ready()))continue;
 -        if(measure){
 -            timingHold=false;
 -            if(!useGateway()||!net::ready()||!timing.begin())continue;
@@ -270,15 +272,18 @@
 -            Gateway gateway;
 -            gateway.duplex=true;
 -            gatewayState="Contacting server";
+-            if(incoming)gateway.inboxKey=inbox.item;
 -            if(answering)gateway.questionKey=inbox.item;
 -            const char *problem=gateway.open(false,measure);
 -            if(!problem)gatewayState="Voice connected";
+-            if(!problem&&incoming&&(touches.load()!=inbox.generation||!autoMic||page!=Page::Voice))
+-                problem="Live cancelled";
 -            if(!problem&&answering&&(touches.load()!=inbox.window.generation||!autoMic||now()-inbox.window.played>=12000))
 -                problem="Question ended";
 -            if(!problem && !duplexCall(&gateway,0,-1,answering?30000:CallPolicy::limitMs))problem="Live link lost";
 -            lastEnd=gateway.reason?gateway.reason:problem?problem:endLive?"Ended by tap":measure?"Test complete":"Time limit";
 -            if(measure){show(Mood::Think);timing.finish();message("MMA1 TIMED %08x\n",boot);}
--            inbox.next=now()+2200;
+-            inbox.next=now()+(incoming?Inbox::pollMs:2200);
 -            gatewayState=problem?problem:"Voice idle";
 -            if(problem){show(Mood::Error,problem);vTaskDelay(pdMS_TO_TICKS(1900));}
 -            continue;
@@ -307,10 +312,10 @@
      }
  }
  }
-@@ -654,9 +449,7 @@
+@@ -725,9 +496,7 @@
      net::init();
  #endif
-     load_volume();
+     load_settings();
 -#if defined(MINUTE_FROZEN_DUPLEX) || defined(MINUTE_SHADOW)
      volume.store(80); // Match acquisition gain in RAM without writing NVS.
 -#endif
@@ -340,12 +345,18 @@
      esp_transport_handle_t tls=nullptr,ws=nullptr;
      wifi_ps_type_t ps=WIFI_PS_MIN_MODEM;
      bool changed=false;
-@@ -139,17 +152,22 @@
+@@ -139,23 +152,28 @@
          snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),
                   "X-Minute-Run: %s\r\nX-Minute-Epoch: %u\r\n",run,connection++);
  #endif
          // Only the automatic call inherits this event. A reconnect cannot
          // silently turn the next utterance into a second reply.
+         if(inboxKey&&duplex&&adaptive&&!lab&&!probe&&!check&&strlen(inboxKey)==36&&
+            strspn(inboxKey,"0123456789abcdef-")==36){
+             snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),
+                      "X-Minute-Inbox: %s\r\n",inboxKey);
+             inboxKey=nullptr;
+         }
          if(questionKey&&duplex&&adaptive&&!lab&&!probe&&strlen(questionKey)==36&&
             strspn(questionKey,"0123456789abcdef-")==36){
              snprintf(headers+strlen(headers),sizeof(headers)-strlen(headers),
